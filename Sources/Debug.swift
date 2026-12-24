@@ -176,13 +176,6 @@ extension Wallpaper {
         let i = menu.addItem(withTitle: "Test: old motion", action: #selector(testMotion(_:)), keyEquivalent: "")
         i.target = self
         i.state = Landscape.alwaysAnimated ? .on : .off
-        menu.addItem(withTitle: "Test: pulse \(Pulse.mode)", action: #selector(testPulse(_:)), keyEquivalent: "").target = self
-    }
-
-    @objc func testPulse(_ i: NSMenuItem) {
-        Pulse.mode = Pulse.Mode(rawValue: (Pulse.mode.rawValue + 1) % 3)!
-        i.title = "Test: pulse \(Pulse.mode)"
-        testLog("pulse: \(Pulse.mode)")
     }
 
     @objc func testMotion(_ i: NSMenuItem) {

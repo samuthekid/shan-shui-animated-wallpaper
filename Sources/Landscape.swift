@@ -142,7 +142,10 @@ final class Landscape: NSObject {
     func currentU(_ now: Double = CACurrentMediaTime()) -> Double { running ? u + speed / geo.sPts * (now - t0) : u }
 
     // Who moves the layers. A CA animation in the window server costs almost nothing, but it stands still while a fast
-    // Space swipe is held halfway (seen by hand on macOS 27.2). Frames that the app sends keep moving, but cost 5-7% CPU. So:
+    // Space swipe is held halfway (seen by hand on macOS 27.2). With frames that the app sends that is rare between two desktops, but it still
+    // happens, most of all next to a full screen app and in Low Power Mode: the app sends 60 frames a second, and the
+    // screen does not show them. Tried without effect during a swipe: changing the alpha, the order or the place of a
+    // window at each frame, a Metal layer, an extra window on all Spaces. App frames cost 5-7% CPU. So:
     //  - during a swipe, and until K.settleSeconds after it: the app moves every window, 60 frames a second
     //  - else, a visible window: CA animation
     //  - else, a hidden window: the app, a few frames a second, so that it already moves when a swipe brings it in
@@ -199,7 +202,6 @@ final class Landscape: NSObject {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for p in panes where !p.animated { move(p, to: u) }
-        if swiping { pulse?.beat() }
         CATransaction.commit()
         #if !STORE
         stepStats.add()
@@ -239,7 +241,6 @@ final class Landscape: NSObject {
     static var alwaysAnimated = false  // test build only, to compare (Debug.swift)
     var link: CADisplayLink?  // always there while running: it also looks for swipes
     var swiping = false
-    var pulse: Pulse?  // refreshes the screen during a swipe. Not for test windows.
     var lastCheck = 0.0
     #if !STORE
     var stepStats = StepStats()
@@ -272,7 +273,6 @@ final class Landscape: NSObject {
         let window = panes[0].window
         window.alphaValue = 0
         window.orderFrontRegardless()
-        if !window.styleMask.contains(.titled) { pulse = Pulse(screenFrame: screenFrame) }
         updateDrive()
         NSAnimationContext.beginGrouping()
         NSAnimationContext.current.duration = 1
@@ -411,8 +411,6 @@ final class Landscape: NSObject {
         NotificationCenter.default.removeObserver(self)
         link?.invalidate()  // it holds this object
         link = nil
-        pulse?.close()
-        pulse = nil
         timer?.invalidate()
         timer = nil
         engine.unregister(id: id)
