@@ -162,6 +162,7 @@ struct StepStats {
         if tile.contentView == nil { tile.contentView = view }
         view.alphaValue = frame % 4 == 0 ? 1 : 0.97
         tile.display()
+        if frame % 60 == 0 { testLog("dock beat, regular: \(NSApp.activationPolicy() == .regular)") }
     }
 }
 

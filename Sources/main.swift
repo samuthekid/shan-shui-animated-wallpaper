@@ -206,7 +206,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.setActivationPolicy(.regular)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             #if !STORE
-            if DockPulse.on { return }
+            if DockPulse.on { NSApp.setActivationPolicy(.regular); return }  // again: right after the launch it is ignored
             #endif
             NSApp.setActivationPolicy(.accessory)
         }
