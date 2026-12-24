@@ -34,8 +34,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var syncTimer: Timer?
     var paused = false  // not saved: the app always starts running
     var systemHolds = Set<String>()  // screen lock, display sleep, system sleep. Any one pauses. The menu and `paused` do not change.
-    // With the landscape on the lock screen, the lock is no reason to pause.
-    var systemPaused: Bool { !systemHolds.subtracting(LockScreen.enabled ? ["lock"] : []).isEmpty }
+    var systemPaused: Bool { !systemHolds.isEmpty }
     let lockScreen = LockScreen()
     var sweepStep = 0  // for --sweep (Debug.swift)
     let launched = Date()
@@ -64,7 +63,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         item.menu = makeMenu()
         engine.start()
-        lockScreen.restore()
+        lockScreen.unlock()
         NotificationCenter.default.addObserver(
             self, selector: #selector(showError(_:)), name: .generatorFailed, object: nil)
         if Opt.window {
@@ -112,9 +111,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applyPause() {
         landscapes.values.forEach { $0.paused = paused || systemPaused }
-        if !systemHolds.contains("lock") || !LockScreen.enabled { lockScreen.restore() }
-        else if systemPaused { lockScreen.pause() }
-        else { lockScreen.start { [weak self] in self?.landscapes ?? [:] } }
+        if systemHolds.contains("lock"), LockScreen.enabled { lockScreen.lock(landscapes) } else { lockScreen.unlock() }
     }
 
     @objc func toggleLockScreen(_ sender: NSMenuItem) {
