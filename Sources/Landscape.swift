@@ -204,6 +204,7 @@ final class Landscape: NSObject {
         for p in panes where !p.animated { move(p, to: u) }
         CATransaction.commit()
         #if !STORE
+        if swiping { DockPulse.beat() }
         stepStats.add()
         #endif
     }
