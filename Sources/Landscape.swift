@@ -15,6 +15,10 @@ final class Pane {
     var far: [Int: CALayer] = [:]
     var paper: [Int: CALayer] = [:]  // paperW wide, in the paper box. The paper box moves exactly like the near box.
 
+    var animated = false  // the window server moves the layers (CA animation). If not: the app does, see Landscape.step.
+    var visibleSince: Double?  // nil: hidden or covered
+    var visible: Bool { window.occlusionState.contains(.visible) }
+
     init(_ window: NSWindow, size: CGSize) {
         self.window = window
         let view = NSView(frame: NSRect(origin: .zero, size: size))
@@ -88,6 +92,11 @@ final class Landscape: NSObject {
         repan()
         tick()
         scheduleTimer()
+        NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+    }
+
+    @objc func visibilityChanged(_ n: Notification) {
+        if panes.contains(where: { $0.window === n.object as? NSWindow }) { updateDrive() }
     }
 
     var needsPane: Bool { started && !stopped && !panes.contains { $0.window.isOnActiveSpace } }
@@ -132,6 +141,57 @@ final class Landscape: NSObject {
 
     func currentU(_ now: Double = CACurrentMediaTime()) -> Double { running ? u + speed / geo.sPts * (now - t0) : u }
 
+    // Who moves the layers. A CA animation in the window server costs almost nothing, but after a very
+    // fast Space swipe the picture of the new Space stands still for a while (seen by hand on macOS 27.2).
+    // Frames that the app sends reach the display from the start of the swipe (measured), but cost 5-7% CPU. So:
+    //  - a window that has been visible for K.settleSeconds: CA animation
+    //  - a window that has just become visible: the app, 60 frames a second
+    //  - a hidden window: the app, a few frames a second, so that it already moves when a swipe brings it in
+    func updateDrive(spaceChanged: Bool = false) {
+        guard started, !stopped else { return }
+        let now = CACurrentMediaTime()
+        var changed = false
+        for p in panes {
+            p.visibleSince = p.visible ? (spaceChanged ? now : p.visibleSince ?? now) : nil
+            let a = Self.alwaysAnimated || p.visibleSince.map { now - $0 > K.settleSeconds } ?? false
+            changed = changed || a != p.animated
+            p.animated = a
+        }
+        if changed {
+            repan()
+            #if !STORE
+            testLog("moved by the window server: \(panes.map { $0.animated ? "yes" : "no" }.joined(separator: " "))")
+            #endif
+        }
+        guard running, panes.contains(where: { !$0.animated }) else {
+            link?.invalidate()  // it holds this object
+            link = nil
+            return
+        }
+        if link == nil {
+            link = (panes[0].window.screen ?? NSScreen.main)?.displayLink(target: self, selector: #selector(step))
+            link?.add(to: .main, forMode: .common)
+        }
+        link?.preferredFrameRateRange = panes.contains { !$0.animated && $0.visible } ? K.fps60 : K.fpsHidden
+    }
+
+    @objc func step(_ l: CADisplayLink) {
+        let u = currentU(l.targetTimestamp)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for p in panes where !p.animated { move(p, to: u) }
+        CATransaction.commit()
+    }
+
+    // The three layers of a pane at scroll position u. Paper and near: the same numbers, so the paper grain does not
+    // move against the paper baked into the tiles.
+    func move(_ p: Pane, to u: Double) {
+        let sp = geo.sPts
+        p.paperBox.bounds.origin.x = (u - baseN) * sp
+        p.nearBox.bounds.origin.x = (u - baseN) * sp
+        p.farBox.bounds.origin.x = (u * K.parallax - baseF) * sp
+    }
+
     // The only place that starts the pans. u is moved to this moment under the old speed, then the speed or the
     // running state changes, then the animations start with beginTime = this same moment. So the model (u, t0) and
     // the animation agree, and a restart does not jump.
@@ -143,49 +203,23 @@ final class Landscape: NSObject {
         if let r = newRunning { running = r }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let sp = geo.sPts
-        // paper and near: the same numbers, so the paper grain does not move against the paper baked into the tiles
         for p in panes {
-            pan(p.paperBox, from: (u - baseN) * sp, rate: speed, at: now)
-            pan(p.nearBox, from: (u - baseN) * sp, rate: speed, at: now)
-            pan(p.farBox, from: (u * K.parallax - baseF) * sp, rate: speed * K.parallax, at: now)
+            move(p, to: u)
+            for (box, rate) in [(p.paperBox, speed), (p.nearBox, speed), (p.farBox, speed * K.parallax)] {
+                box.removeAnimation(forKey: "pan")
+                if p.animated { pan(box, rate: rate, at: now) }
+            }
         }
         CATransaction.commit()
     }
 
-    // Test build only (Debug.swift), to compare: the app moves the layers itself, once per display frame, not the window
-    // server with a CA animation. It costs about 5% CPU against 0.6% (3 windows, macOS 27.2).
-    static var appDriven = false
+    static var alwaysAnimated = false  // test build only, to compare (Debug.swift)
     var link: CADisplayLink?
 
-    func startLink() {
-        link?.invalidate()
-        link = nil
-        guard running, !stopped, Self.appDriven, let screen = panes[0].window.screen ?? NSScreen.main else { return }
-        link = screen.displayLink(target: self, selector: #selector(step))
-        link?.preferredFrameRateRange = K.fps60
-        link?.add(to: .main, forMode: .common)
-    }
-
-    @objc func step(_ l: CADisplayLink) {
-        let u = currentU(l.targetTimestamp), sp = geo.sPts
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for p in panes {
-            p.paperBox.bounds.origin.x = (u - baseN) * sp
-            p.nearBox.bounds.origin.x = (u - baseN) * sp
-            p.farBox.bounds.origin.x = (u * K.parallax - baseF) * sp
-        }
-        CATransaction.commit()
-    }
-
     // One linear animation of bounds.origin.x. rate is in points per second.
-    func pan(_ box: CALayer, from: Double, rate: Double, at now: Double) {
-        box.removeAnimation(forKey: "pan")
-        var b = box.bounds
-        b.origin.x = CGFloat(from)
-        box.bounds = b
-        guard running && rate > 0 && !Self.appDriven else { return }
+    func pan(_ box: CALayer, rate: Double, at now: Double) {
+        let from = Double(box.bounds.origin.x)
+        guard running && rate > 0 else { return }
         // The animation is K.panLength long. tick() restarts it (rebase) when the box has moved K.rebaseDistance from the
         // base, so at least 10000 points (166 s at the top speed) are left. A pause removes it.
         let length = K.panLength
@@ -206,10 +240,10 @@ final class Landscape: NSObject {
         for k in rangeF where farTiles[k] == nil { return }
         started = true
         repan(running: true)
-        startLink()
         let window = panes[0].window
         window.alphaValue = 0
         window.orderFrontRegardless()
+        updateDrive()
         NSAnimationContext.beginGrouping()
         NSAnimationContext.current.duration = 1
         window.animator().alphaValue = 1
@@ -226,7 +260,7 @@ final class Landscape: NSObject {
     func setRunning(_ r: Bool) {
         if r == running { return }
         repan(running: r)
-        startLink()
+        updateDrive()
         engine.setActive(id: id, r)
         timer?.invalidate()
         timer = nil
@@ -242,6 +276,7 @@ final class Landscape: NSObject {
 
     // Once per second: which tiles are wanted, drop old tiles, move the origin forward when it is far from zero.
     func tick() {
+        updateDrive()
         guard running || !started else { return }  // before the window is shown, tiles are wanted too
         if (currentU() - baseN) * geo.sPts > K.rebaseDistance { rebase() }
         let now = currentU()
@@ -343,6 +378,7 @@ final class Landscape: NSObject {
     func stop() {
         if stopped { return }
         stopped = true
+        NotificationCenter.default.removeObserver(self)
         link?.invalidate()  // it holds this object
         link = nil
         timer?.invalidate()

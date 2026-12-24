@@ -82,6 +82,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + s) { exit(0) }
         }
         #if !STORE
+        startTestLog()
         if let dir = Opt.debug { startDebug(dir) }
         if Opt.sweep { startSweep() }
         #endif
@@ -178,7 +179,13 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // The first visit to a Space makes its window (see asRegular). A Space with an app in full screen gets none:
     // trying it would switch the Dock icon on and off at each visit, in the middle of the next swipe.
     @objc func spaceChanged() {
-        landscapes.values.forEach { $0.closeExtraPanes() }
+        #if !STORE
+        testLog("SPACE changed")
+        #endif
+        landscapes.values.forEach {
+            $0.closeExtraPanes()
+            $0.updateDrive(spaceChanged: true)
+        }
         let bare = landscapes.filter { $0.value.needsPane && desktopIsShown(on: $0.key) }.values
         if !bare.isEmpty { asRegular { bare.forEach { $0.coverActiveSpace() } } }
     }
@@ -200,7 +207,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // while the windows are made. The Dock icon shows for that time only.
     func asRegular(_ make: () -> Void) {
         NSApp.setActivationPolicy(.regular)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !Opt.dock { NSApp.setActivationPolicy(.accessory) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.setActivationPolicy(.accessory) }
         make()
     }
 

@@ -25,6 +25,8 @@ enum K {
     static let scratchSize = 1 << 20  // first size of the engine text buffer, in bytes
     static let paperColor = CGColor(red: 0.96, green: 0.91, blue: 0.82, alpha: 1)  // the paper, until the first tile is there
     static let fps60 = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)  // pan and fade ask for 60 fps
+    static let fpsHidden = CAFrameRateRange(minimum: 8, maximum: 15, preferred: 12)  // windows on other Spaces (see Landscape.updateDrive)
+    static let settleSeconds = 2.0  // after this time on the screen the window server takes over the pan
     static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue  // BGRA
 }
 

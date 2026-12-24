@@ -10,7 +10,6 @@ import QuartzCore
 #if STORE
 enum Opt {
     static let window = false
-    static let dock = false
     static let seconds: Double? = nil
     static let debug: String? = nil
     static let sweep = false
@@ -23,7 +22,6 @@ enum Opt {
         guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
         return a[i + 1]
     }
-    nonisolated(unsafe) static var dock = UserDefaults.standard.bool(forKey: "testDock")  // keep the Dock icon
     static let window = CommandLine.arguments.contains("--window")
     static let windows = max(1, Int(Opt.value("--windows") ?? "") ?? 1)  // test windows, each one is a world
     static let seconds: Double? = Opt.value("--seconds").flatMap { Double($0) }
@@ -137,33 +135,39 @@ extension Landscape {
     exit(0)
 }
 
+// The test log: ~/Library/Logs/ShanShuiTest.log. Space changes, window visibility, late frames.
+let testLogFile: FileHandle? = {
+    let u = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/ShanShuiTest.log")
+    FileManager.default.createFile(atPath: u.path, contents: nil)
+    return try? FileHandle(forWritingTo: u)
+}()
+func testLog(_ s: String) { try? testLogFile?.write(contentsOf: Data(String(format: "%.3f %@\n", CACurrentMediaTime(), s).utf8)) }
+
 extension Wallpaper {
-    // Two switches of the test build, to compare Space swipes by eye.
-    func addTestItems(_ menu: NSMenu) {
-        Landscape.appDriven = UserDefaults.standard.bool(forKey: "testAppDriven")
-        for (title, on, action) in [("Test: motion by the app", Landscape.appDriven, #selector(testMotion(_:))),
-                                    ("Test: Dock icon", Opt.dock, #selector(testDock(_:)))] {
-            let i = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            i.target = self
-            i.state = on ? .on : .off
+    func startTestLog() {
+        testLog("start, old motion: \(Landscape.alwaysAnimated)")
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard let w = n.object as? NSWindow, let land = self?.landscapes.values.first(where: { $0.panes.contains { $0.window === w } }) else { return }
+                testLog("window \(land.panes.firstIndex { $0.window === w }!) visible=\(w.occlusionState.contains(.visible)) active=\(w.isOnActiveSpace)")
+            }
         }
+    }
+
+    // A switch of the test build, to compare Space swipes by eye.
+    func addTestItems(_ menu: NSMenu) {
+        Landscape.alwaysAnimated = UserDefaults.standard.bool(forKey: "testOldMotion")
+        let i = menu.addItem(withTitle: "Test: old motion", action: #selector(testMotion(_:)), keyEquivalent: "")
+        i.target = self
+        i.state = Landscape.alwaysAnimated ? .on : .off
     }
 
     @objc func testMotion(_ i: NSMenuItem) {
-        Landscape.appDriven.toggle()
-        UserDefaults.standard.set(Landscape.appDriven, forKey: "testAppDriven")
-        i.state = Landscape.appDriven ? .on : .off
-        for l in landscapes.values where l.started {
-            l.repan()
-            l.startLink()
-        }
-    }
-
-    @objc func testDock(_ i: NSMenuItem) {
-        Opt.dock.toggle()
-        UserDefaults.standard.set(Opt.dock, forKey: "testDock")
-        i.state = Opt.dock ? .on : .off
-        NSApp.setActivationPolicy(Opt.dock ? .regular : .accessory)
+        Landscape.alwaysAnimated.toggle()
+        UserDefaults.standard.set(Landscape.alwaysAnimated, forKey: "testOldMotion")
+        testLog("old motion: \(Landscape.alwaysAnimated)")
+        i.state = Landscape.alwaysAnimated ? .on : .off
+        landscapes.values.forEach { $0.updateDrive() }
     }
 
     // --window [--windows N]: floating test windows, bottom right, stacked up. Each one is a world of the one engine.
