@@ -6,7 +6,7 @@ An endless Chinese ink landscape that drifts slowly across your Mac desktop. Mou
 
 ## Download
 
-Coming soon to the Mac App Store. Until then, build it from source (below).
+Get it on the [Mac App Store](https://apps.apple.com/app/shan-shui-animated-wallpaper/id6824972219), or build it from source (below).
 
 Requires macOS 14 or later.
 
