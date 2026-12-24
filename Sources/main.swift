@@ -175,10 +175,24 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    // The first visit to a Space makes its window (see asRegular).
+    // The first visit to a Space makes its window (see asRegular). A Space with an app in full screen gets none:
+    // trying it would switch the Dock icon on and off at each visit, in the middle of the next swipe.
     @objc func spaceChanged() {
-        guard landscapes.values.contains(where: { $0.needsPane }) else { return landscapes.values.forEach { $0.coverActiveSpace() } }
-        asRegular { landscapes.values.forEach { $0.coverActiveSpace() } }
+        landscapes.values.forEach { $0.closeExtraPanes() }
+        let bare = landscapes.filter { $0.value.needsPane && desktopIsShown(on: $0.key) }.values
+        if !bare.isEmpty { asRegular { bare.forEach { $0.coverActiveSpace() } } }
+    }
+
+    // A normal Space shows the desktop icons (a window of the Finder), a full screen Space does not.
+    func desktopIsShown(on display: UInt32) -> Bool {
+        if NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").isEmpty { return true }
+        let icons = Int(CGWindowLevelForKey(.desktopIconWindow)), screen = CGDisplayBounds(display)
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.contains { w in
+            guard w[kCGWindowLayer as String] as? Int == icons, let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: b) else { return false }
+            return r.intersection(screen).width > screen.width / 2
+        }
     }
 
     // Windows made while the app is .regular are drawn live in Space swipes and Mission Control. Windows made
@@ -186,7 +200,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // while the windows are made. The Dock icon shows for that time only.
     func asRegular(_ make: () -> Void) {
         NSApp.setActivationPolicy(.regular)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.setActivationPolicy(.accessory) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !Opt.dock { NSApp.setActivationPolicy(.accessory) } }
         make()
     }
 

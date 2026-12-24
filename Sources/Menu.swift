@@ -16,6 +16,9 @@ extension Wallpaper {
         let lock = menu.addItem(withTitle: "Show on Lock Screen", action: #selector(toggleLockScreen(_:)), keyEquivalent: "")
         lock.target = self
         lock.state = LockScreen.enabled ? .on : .off
+        #if !STORE
+        addTestItems(menu)
+        #endif
         let more = NSMenu()
         more.addItem(withTitle: "Apply App Background…", action: #selector(applyBackground), keyEquivalent: "").target = self
         more.addItem(withTitle: "GitHub", action: #selector(showGitHub), keyEquivalent: "").target = self

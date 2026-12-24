@@ -33,7 +33,7 @@ final class Pane {
 
 // Main thread only. Time model: near scroll position u (world units) at time t0, moving with `speed`.
 @MainActor
-final class Landscape {
+final class Landscape: NSObject {
     var panes: [Pane]  // never empty. The first one comes with the landscape, the others with coverActiveSpace().
     let engine: Engine
     let id: Int              // the world of this screen in the engine
@@ -81,7 +81,7 @@ final class Landscape {
         let size = frame.size
         let g = Geo(wPts: Double(size.width), hPts: Double(size.height), scale: Double(scale))
         geo = g
-
+        super.init()
         engine.register(id: id, geo: g, density: density) { [weak self] isNear, k, surface in
             self?.place(near: isNear, k: k, surface: surface)
         }
@@ -92,19 +92,19 @@ final class Landscape {
 
     var needsPane: Bool { started && !stopped && !panes.contains { $0.window.isOnActiveSpace } }
 
-    // Makes sure that the Space on the screen has a window. Called when the active Space changes.
-    // ponytail: there is no public list of Spaces, so a Space gets its window at the first visit. Until then it shows
-    // the desktop picture.
-    func coverActiveSpace() {
-        guard started, !stopped else { return }
-        var here = panes.filter { $0.window.isOnActiveSpace }
-        // A Space was closed: macOS moved its window to this one. One is enough.
-        while here.count > 1 {
-            let extra = here.removeLast()
+    // A Space was closed: macOS moved its window to this one. One is enough.
+    func closeExtraPanes() {
+        for extra in panes.filter({ $0.window.isOnActiveSpace }).dropFirst() {
             extra.window.close()
             panes.removeAll { $0 === extra }
         }
-        guard here.isEmpty else { return }
+    }
+
+    // Gives the Space on the screen a window. Called when the active Space changes.
+    // ponytail: there is no public list of Spaces, so a Space gets its window at the first visit. Until then it shows
+    // the desktop picture.
+    func coverActiveSpace() {
+        guard needsPane else { return }
         let first = panes[0].window
         let pane = Pane(Landscape.makeWindow(frame: screenFrame, level: first.level, wallpaper: true), size: screenFrame.size)
         CATransaction.begin()
@@ -117,7 +117,7 @@ final class Landscape {
         tick()   // the paper
         pane.window.setFrame(screenFrame, display: false)
         pane.window.orderFrontRegardless()
-        if !pane.window.isOnActiveSpace {  // this Space takes no such window (another app in full screen)
+        if !pane.window.isOnActiveSpace {  // this Space takes no such window
             pane.window.close()
             panes.removeLast()
         }
@@ -153,13 +153,39 @@ final class Landscape {
         CATransaction.commit()
     }
 
+    // Test build only (Debug.swift), to compare: the app moves the layers itself, once per display frame, not the window
+    // server with a CA animation. It costs about 5% CPU against 0.6% (3 windows, macOS 27.2).
+    static var appDriven = false
+    var link: CADisplayLink?
+
+    func startLink() {
+        link?.invalidate()
+        link = nil
+        guard running, !stopped, Self.appDriven, let screen = panes[0].window.screen ?? NSScreen.main else { return }
+        link = screen.displayLink(target: self, selector: #selector(step))
+        link?.preferredFrameRateRange = K.fps60
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc func step(_ l: CADisplayLink) {
+        let u = currentU(l.targetTimestamp), sp = geo.sPts
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for p in panes {
+            p.paperBox.bounds.origin.x = (u - baseN) * sp
+            p.nearBox.bounds.origin.x = (u - baseN) * sp
+            p.farBox.bounds.origin.x = (u * K.parallax - baseF) * sp
+        }
+        CATransaction.commit()
+    }
+
     // One linear animation of bounds.origin.x. rate is in points per second.
     func pan(_ box: CALayer, from: Double, rate: Double, at now: Double) {
         box.removeAnimation(forKey: "pan")
         var b = box.bounds
         b.origin.x = CGFloat(from)
         box.bounds = b
-        guard running && rate > 0 else { return }
+        guard running && rate > 0 && !Self.appDriven else { return }
         // The animation is K.panLength long. tick() restarts it (rebase) when the box has moved K.rebaseDistance from the
         // base, so at least 10000 points (166 s at the top speed) are left. A pause removes it.
         let length = K.panLength
@@ -180,6 +206,7 @@ final class Landscape {
         for k in rangeF where farTiles[k] == nil { return }
         started = true
         repan(running: true)
+        startLink()
         let window = panes[0].window
         window.alphaValue = 0
         window.orderFrontRegardless()
@@ -199,6 +226,7 @@ final class Landscape {
     func setRunning(_ r: Bool) {
         if r == running { return }
         repan(running: r)
+        startLink()
         engine.setActive(id: id, r)
         timer?.invalidate()
         timer = nil
@@ -315,6 +343,8 @@ final class Landscape {
     func stop() {
         if stopped { return }
         stopped = true
+        link?.invalidate()  // it holds this object
+        link = nil
         timer?.invalidate()
         timer = nil
         engine.unregister(id: id)

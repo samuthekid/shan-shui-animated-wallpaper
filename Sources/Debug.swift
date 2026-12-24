@@ -10,6 +10,7 @@ import QuartzCore
 #if STORE
 enum Opt {
     static let window = false
+    static let dock = false
     static let seconds: Double? = nil
     static let debug: String? = nil
     static let sweep = false
@@ -22,6 +23,7 @@ enum Opt {
         guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
         return a[i + 1]
     }
+    nonisolated(unsafe) static var dock = UserDefaults.standard.bool(forKey: "testDock")  // keep the Dock icon
     static let window = CommandLine.arguments.contains("--window")
     static let windows = max(1, Int(Opt.value("--windows") ?? "") ?? 1)  // test windows, each one is a world
     static let seconds: Double? = Opt.value("--seconds").flatMap { Double($0) }
@@ -136,6 +138,34 @@ extension Landscape {
 }
 
 extension Wallpaper {
+    // Two switches of the test build, to compare Space swipes by eye.
+    func addTestItems(_ menu: NSMenu) {
+        Landscape.appDriven = UserDefaults.standard.bool(forKey: "testAppDriven")
+        for (title, on, action) in [("Test: motion by the app", Landscape.appDriven, #selector(testMotion(_:))),
+                                    ("Test: Dock icon", Opt.dock, #selector(testDock(_:)))] {
+            let i = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            i.target = self
+            i.state = on ? .on : .off
+        }
+    }
+
+    @objc func testMotion(_ i: NSMenuItem) {
+        Landscape.appDriven.toggle()
+        UserDefaults.standard.set(Landscape.appDriven, forKey: "testAppDriven")
+        i.state = Landscape.appDriven ? .on : .off
+        for l in landscapes.values where l.started {
+            l.repan()
+            l.startLink()
+        }
+    }
+
+    @objc func testDock(_ i: NSMenuItem) {
+        Opt.dock.toggle()
+        UserDefaults.standard.set(Opt.dock, forKey: "testDock")
+        i.state = Opt.dock ? .on : .off
+        NSApp.setActivationPolicy(Opt.dock ? .regular : .accessory)
+    }
+
     // --window [--windows N]: floating test windows, bottom right, stacked up. Each one is a world of the one engine.
     func makeTestWindows() {
         let screen = NSScreen.main ?? NSScreen.screens[0]
