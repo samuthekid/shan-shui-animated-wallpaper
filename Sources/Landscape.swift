@@ -141,18 +141,22 @@ final class Landscape: NSObject {
 
     func currentU(_ now: Double = CACurrentMediaTime()) -> Double { running ? u + speed / geo.sPts * (now - t0) : u }
 
-    // Who moves the layers. A CA animation in the window server costs almost nothing, but after a very
-    // fast Space swipe the picture of the new Space stands still for a while (seen by hand on macOS 27.2).
-    // Frames that the app sends reach the display from the start of the swipe (measured), but cost 5-7% CPU. So:
-    //  - a window that has been visible for K.settleSeconds: CA animation
-    //  - a window that has just become visible: the app, 60 frames a second
-    //  - a hidden window: the app, a few frames a second, so that it already moves when a swipe brings it in
+    // Who moves the layers. A CA animation in the window server costs almost nothing, but it stands still while a fast
+    // Space swipe is held halfway (seen by hand on macOS 27.2). Frames that the app sends keep moving, but cost 5-7% CPU. So:
+    //  - during a swipe, and until K.settleSeconds after it: the app moves every window, 60 frames a second
+    //  - else, a visible window: CA animation
+    //  - else, a hidden window: the app, a few frames a second, so that it already moves when a swipe brings it in
     func updateDrive(spaceChanged: Bool = false) {
         guard started, !stopped else { return }
         let now = CACurrentMediaTime()
         var changed = false
+        let moving = isSwiping()
+        #if !STORE
+        if moving != swiping { testLog(moving ? "swipe begins" : "swipe ends") }
+        #endif
+        swiping = moving
         for p in panes {
-            p.visibleSince = p.visible ? (spaceChanged ? now : p.visibleSince ?? now) : nil
+            p.visibleSince = p.visible ? (spaceChanged || moving ? now : p.visibleSince ?? now) : nil
             let a = Self.alwaysAnimated || p.visibleSince.map { now - $0 > K.settleSeconds } ?? false
             changed = changed || a != p.animated
             p.animated = a
@@ -163,7 +167,7 @@ final class Landscape: NSObject {
             testLog("moved by the window server: \(panes.map { $0.animated ? "yes" : "no" }.joined(separator: " "))")
             #endif
         }
-        guard running, panes.contains(where: { !$0.animated }) else {
+        guard running, !Self.alwaysAnimated else {
             link?.invalidate()  // it holds this object
             link = nil
             return
@@ -172,15 +176,33 @@ final class Landscape: NSObject {
             link = (panes[0].window.screen ?? NSScreen.main)?.displayLink(target: self, selector: #selector(step))
             link?.add(to: .main, forMode: .common)
         }
-        link?.preferredFrameRateRange = panes.contains { !$0.animated && $0.visible } ? K.fps60 : K.fpsHidden
+        link?.preferredFrameRateRange = moving || panes.contains { !$0.animated && $0.visible } ? K.fps60 : K.fpsHidden
+    }
+
+    // True while a window is not at its place: a Space swipe is going on, or is held halfway. There is no notification
+    // for the start of a swipe, so the place is read from the window server (own windows, no permission needed).
+    func isSwiping() -> Bool {
+        lastCheck = CACurrentMediaTime()
+        var ids = panes.map { UnsafeRawPointer(bitPattern: $0.window.windowNumber) }
+        guard let list = CFArrayCreate(nil, &ids, ids.count, nil),
+              let infos = CGWindowListCreateDescriptionFromArray(list) as? [[String: Any]] else { return false }
+        return infos.contains { i in
+            guard i[kCGWindowIsOnscreen as String] as? Bool == true, let b = i[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: b) else { return false }
+            return abs(r.minX - screenFrame.minX) > 1
+        }
     }
 
     @objc func step(_ l: CADisplayLink) {
+        if CACurrentMediaTime() - lastCheck > K.swipeCheckSeconds { updateDrive() }
         let u = currentU(l.targetTimestamp)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for p in panes where !p.animated { move(p, to: u) }
         CATransaction.commit()
+        #if !STORE
+        stepStats.add()
+        #endif
     }
 
     // The three layers of a pane at scroll position u. Paper and near: the same numbers, so the paper grain does not
@@ -214,7 +236,12 @@ final class Landscape: NSObject {
     }
 
     static var alwaysAnimated = false  // test build only, to compare (Debug.swift)
-    var link: CADisplayLink?
+    var link: CADisplayLink?  // always there while running: it also looks for swipes
+    var swiping = false
+    var lastCheck = 0.0
+    #if !STORE
+    var stepStats = StepStats()
+    #endif
 
     // One linear animation of bounds.origin.x. rate is in points per second.
     func pan(_ box: CALayer, rate: Double, at now: Double) {

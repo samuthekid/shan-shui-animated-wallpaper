@@ -135,6 +135,22 @@ extension Landscape {
     exit(0)
 }
 
+// How many frames the app sent, one log line per 0.2 s, and every gap.
+struct StepStats {
+    var bin = 0, count = 0, last = 0.0
+    mutating func add() {
+        let now = CACurrentMediaTime(), b = Int(now * 5)
+        if last > 0, now - last > 0.12 { testLog("GAP \(Int((now - last) * 1000)) ms without a frame") }
+        last = now
+        if b != bin {
+            if count > 4 { testLog("frames \(count)") }
+            bin = b
+            count = 0
+        }
+        count += 1
+    }
+}
+
 // The test log: ~/Library/Logs/ShanShuiTest.log. Space changes, window visibility, late frames.
 let testLogFile: FileHandle? = {
     let u = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/ShanShuiTest.log")
