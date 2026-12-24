@@ -34,7 +34,9 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var syncTimer: Timer?
     var paused = false  // not saved: the app always starts running
     var systemHolds = Set<String>()  // screen lock, display sleep, system sleep. Any one pauses. The menu and `paused` do not change.
-    var systemPaused: Bool { !systemHolds.isEmpty }
+    // With the landscape on the lock screen, the lock is no reason to pause.
+    var systemPaused: Bool { !systemHolds.subtracting(LockScreen.enabled ? ["lock"] : []).isEmpty }
+    let lockScreen = LockScreen()
     var sweepStep = 0  // for --sweep (Debug.swift)
     let launched = Date()
 
@@ -62,6 +64,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         item.menu = makeMenu()
         engine.start()
+        lockScreen.restore()
         NotificationCenter.default.addObserver(
             self, selector: #selector(showError(_:)), name: .generatorFailed, object: nil)
         if Opt.window {
@@ -72,6 +75,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(screensChanged),
                 name: NSApplication.didChangeScreenParametersNotification, object: nil)
+            wsc.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
             syncScreens()
         }
         if let s = Opt.seconds {
@@ -105,7 +109,17 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyPause()
     }
 
-    func applyPause() { landscapes.values.forEach { $0.paused = paused || systemPaused } }
+    func applyPause() {
+        landscapes.values.forEach { $0.paused = paused || systemPaused }
+        if !systemHolds.contains("lock") || !LockScreen.enabled { lockScreen.restore() }
+        else if systemPaused { lockScreen.pause() }
+        else { lockScreen.start { [weak self] in self?.landscapes ?? [:] } }
+    }
+
+    @objc func toggleLockScreen(_ sender: NSMenuItem) {
+        LockScreen.enabled.toggle()
+        sender.state = LockScreen.enabled ? .on : .off
+    }
 
     @objc func speedChanged(_ s: NSSlider) { applySpeed(s.doubleValue) }
     @objc func densityChanged(_ s: NSSlider) { applyDensity(s.doubleValue) }
@@ -135,12 +149,9 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     //    ready and has faded in (see Landscape.checkReady), then the old one closes
     //  - a new screen: a new landscape
     //  - a screen that is gone: its landscape stops
-    //  Windows made while the app is .regular are drawn live in Space swipes and Mission Control. Windows made
-    //  while it is .accessory are not (they show the static desktop picture). So the app is .regular, briefly,
-    //  while the windows are made. The Dock icon shows for that time only.
-    func syncScreens() {
-        NSApp.setActivationPolicy(.regular)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.setActivationPolicy(.accessory) }
+    func syncScreens() { asRegular(makeLandscapes) }
+
+    func makeLandscapes() {
         var seen = Set<UInt32>()
         for screen in NSScreen.screens {
             let key = displayID(screen)
@@ -162,6 +173,21 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
             land.stop()
             landscapes[key] = nil
         }
+    }
+
+    // The first visit to a Space makes its window (see asRegular).
+    @objc func spaceChanged() {
+        guard landscapes.values.contains(where: { $0.needsPane }) else { return landscapes.values.forEach { $0.coverActiveSpace() } }
+        asRegular { landscapes.values.forEach { $0.coverActiveSpace() } }
+    }
+
+    // Windows made while the app is .regular are drawn live in Space swipes and Mission Control. Windows made
+    // while it is .accessory are not (they show the static desktop picture). So the app is .regular, briefly,
+    // while the windows are made. The Dock icon shows for that time only.
+    func asRegular(_ make: () -> Void) {
+        NSApp.setActivationPolicy(.regular)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.setActivationPolicy(.accessory) }
+        make()
     }
 
     // One borderless, click-through, desktop-level window. Desktop icons stay above it.

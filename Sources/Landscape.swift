@@ -2,21 +2,46 @@ import AppKit
 import IOSurface
 import QuartzCore
 
-// One screen: its window, its layers (paper, far, near), the pan, the tiles that the engine delivers.
+// One screen: its windows (one per Space, all with the same picture), the pan, the tiles that the engine delivers.
+
+// One window and its layers (paper, far, near). Each Space has its own: such a window slides with its Space and stays
+// in Mission Control, like the system wallpaper. One window on all Spaces cannot do that: it leaves with the old Space,
+// and is on the new one only when the swipe has ended (measured on macOS 27.2).
+@MainActor
+final class Pane {
+    let window: NSWindow
+    let paperBox = CALayer(), farBox = CALayer(), nearBox = CALayer()
+    var near: [Int: CALayer] = [:]  // the pixels are only in layer.contents (an IOSurface, shared by all panes)
+    var far: [Int: CALayer] = [:]
+    var paper: [Int: CALayer] = [:]  // paperW wide, in the paper box. The paper box moves exactly like the near box.
+
+    init(_ window: NSWindow, size: CGSize) {
+        self.window = window
+        let view = NSView(frame: NSRect(origin: .zero, size: size))
+        view.wantsLayer = true
+        window.contentView = view
+        let root = view.layer!
+        root.backgroundColor = K.paperColor
+        for box in [paperBox, farBox, nearBox] {
+            box.anchorPoint = .zero
+            box.position = .zero
+            box.bounds = CGRect(origin: .zero, size: size)
+            root.addSublayer(box)
+        }
+    }
+}
 
 // Main thread only. Time model: near scroll position u (world units) at time t0, moving with `speed`.
 @MainActor
 final class Landscape {
-    let window: NSWindow
+    var panes: [Pane]  // never empty. The first one comes with the landscape, the others with coverActiveSpace().
     let engine: Engine
     let id: Int              // the world of this screen in the engine
     let screenFrame: CGRect  // to see if the screen changed
     let backing: CGFloat
     let geo: Geo
-    let paperBox = CALayer(), farBox = CALayer(), nearBox = CALayer()
-    var nearTiles: [Int: CALayer] = [:]  // the pixels are only in layer.contents (an IOSurface)
-    var farTiles: [Int: CALayer] = [:]
-    var paperTiles: [Int: CALayer] = [:]  // paperW wide, in the paper box. The paper box moves exactly like the near box.
+    var nearTiles: [Int: CALayer] { panes[0].near }  // every pane has the same tiles
+    var farTiles: [Int: CALayer] { panes[0].far }
     var u = 0.0
     var t0 = CACurrentMediaTime()  // the time of u. Set by repan() only.
     var started = false  // the window is hidden until the first screen and the lead are ready, see checkReady()
@@ -29,20 +54,18 @@ final class Landscape {
     var rangeN: ClosedRange<Int> = 0...0
     var rangeF: ClosedRange<Int> = 0...0
     var timer: Timer?
-    var held = false  // the window is hidden by the window server: the pan stands still, so it does not jump when the window is back
-    var occlusionObserver: NSObjectProtocol?
 
-    // The window of a landscape. The wallpaper window is borderless, click-through, on all spaces, at the desktop
+    // The window of a landscape. The wallpaper window is borderless, click-through, on one Space, at the desktop
     // level (desktop icons stay above it). The test window is a normal titled window at the given level.
     // Either way, it is shown later by the landscape, when the first screen is ready.
     static func makeWindow(frame: NSRect, level: NSWindow.Level, wallpaper: Bool) -> NSWindow {
         let win = NSWindow(contentRect: frame, styleMask: wallpaper ? .borderless : [.titled], backing: .buffered, defer: false)
         win.level = level
         if wallpaper {
-            // Not .stationary: the window then slides with each Space page, so Mission Control and Space swipes keep the
-            // native black gap (a stationary window covered it and left a visible seam).
-            win.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle]
+            // .stationary: Mission Control does not hide it. Not .canJoinAllSpaces: it slides with its own Space (see Pane).
+            win.collectionBehavior = [.stationary, .ignoresCycle]
             win.ignoresMouseEvents = true
+            win.animationBehavior = .none  // it is there at once, without the zoom of a new window
         }
         win.isReleasedWhenClosed = false  // the landscape owns it
         return win
@@ -51,7 +74,7 @@ final class Landscape {
     init(engine: Engine, id: Int, window: NSWindow, scale: CGFloat, frame: CGRect, speed: Double, density: Double) {
         self.engine = engine
         self.id = id
-        self.window = window
+        self.panes = [Pane(window, size: frame.size)]
         self.screenFrame = frame
         self.backing = scale
         self.speed = speed
@@ -59,27 +82,44 @@ final class Landscape {
         let g = Geo(wPts: Double(size.width), hPts: Double(size.height), scale: Double(scale))
         geo = g
 
-        let view = NSView(frame: NSRect(origin: .zero, size: size))
-        view.wantsLayer = true
-        window.contentView = view
-        let root = view.layer!
-        root.backgroundColor = K.paperColor
-        for box in [paperBox, farBox, nearBox] {
-            box.anchorPoint = .zero
-            box.position = .zero
-            box.bounds = CGRect(origin: .zero, size: size)
-            root.addSublayer(box)
-        }
         engine.register(id: id, geo: g, density: density) { [weak self] isNear, k, surface in
             self?.place(near: isNear, k: k, surface: surface)
         }
         repan()
         tick()
         scheduleTimer()
-        if !window.styleMask.contains(.titled) {  // not for test windows
-            occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { if let self { self.hold(!self.window.occlusionState.contains(.visible)) } }
-            }
+    }
+
+    var needsPane: Bool { started && !stopped && !panes.contains { $0.window.isOnActiveSpace } }
+
+    // Makes sure that the Space on the screen has a window. Called when the active Space changes.
+    // ponytail: there is no public list of Spaces, so a Space gets its window at the first visit. Until then it shows
+    // the desktop picture.
+    func coverActiveSpace() {
+        guard started, !stopped else { return }
+        var here = panes.filter { $0.window.isOnActiveSpace }
+        // A Space was closed: macOS moved its window to this one. One is enough.
+        while here.count > 1 {
+            let extra = here.removeLast()
+            extra.window.close()
+            panes.removeAll { $0 === extra }
+        }
+        guard here.isEmpty else { return }
+        let first = panes[0].window
+        let pane = Pane(Landscape.makeWindow(frame: screenFrame, level: first.level, wallpaper: true), size: screenFrame.size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (k, l) in panes[0].near { setTile(pane, near: true, k: k, contents: l.contents) }
+        for (k, l) in panes[0].far { setTile(pane, near: false, k: k, contents: l.contents) }
+        panes.append(pane)
+        repan()  // all panes start again from the same moment, so they show the same picture
+        CATransaction.commit()
+        tick()   // the paper
+        pane.window.setFrame(screenFrame, display: false)
+        pane.window.orderFrontRegardless()
+        if !pane.window.isOnActiveSpace {  // this Space takes no such window (another app in full screen)
+            pane.window.close()
+            panes.removeLast()
         }
     }
 
@@ -90,7 +130,7 @@ final class Landscape {
         timer?.tolerance = 0.5
     }
 
-    func currentU(_ now: Double = CACurrentMediaTime()) -> Double { running && !held ? u + speed / geo.sPts * (now - t0) : u }
+    func currentU(_ now: Double = CACurrentMediaTime()) -> Double { running ? u + speed / geo.sPts * (now - t0) : u }
 
     // The only place that starts the pans. u is moved to this moment under the old speed, then the speed or the
     // running state changes, then the animations start with beginTime = this same moment. So the model (u, t0) and
@@ -105,9 +145,11 @@ final class Landscape {
         CATransaction.setDisableActions(true)
         let sp = geo.sPts
         // paper and near: the same numbers, so the paper grain does not move against the paper baked into the tiles
-        pan(paperBox, from: (u - baseN) * sp, rate: speed, at: now)
-        pan(nearBox, from: (u - baseN) * sp, rate: speed, at: now)
-        pan(farBox, from: (u * K.parallax - baseF) * sp, rate: speed * K.parallax, at: now)
+        for p in panes {
+            pan(p.paperBox, from: (u - baseN) * sp, rate: speed, at: now)
+            pan(p.nearBox, from: (u - baseN) * sp, rate: speed, at: now)
+            pan(p.farBox, from: (u * K.parallax - baseF) * sp, rate: speed * K.parallax, at: now)
+        }
         CATransaction.commit()
     }
 
@@ -117,7 +159,7 @@ final class Landscape {
         var b = box.bounds
         b.origin.x = CGFloat(from)
         box.bounds = b
-        guard running && !held && rate > 0 else { return }
+        guard running && rate > 0 else { return }
         // The animation is K.panLength long. tick() restarts it (rebase) when the box has moved K.rebaseDistance from the
         // base, so at least 10000 points (166 s at the top speed) are left. A pause removes it.
         let length = K.panLength
@@ -138,6 +180,7 @@ final class Landscape {
         for k in rangeF where farTiles[k] == nil { return }
         started = true
         repan(running: true)
+        let window = panes[0].window
         window.alphaValue = 0
         window.orderFrontRegardless()
         NSAnimationContext.beginGrouping()
@@ -152,18 +195,7 @@ final class Landscape {
         }
     }
 
-    // The window server hides the window (alt-tab and similar) or shows it again. Only the pan stops, so it does not
-    // jump when the window is back: tiles and timer go on.
-    func hold(_ h: Bool) {
-        if h == held { return }
-        let now = CACurrentMediaTime()
-        u = currentU(now)
-        t0 = now
-        held = h
-        repan()
-    }
-
-    // Paused: no animation, no generation, no timer. A window hidden by the window server only holds the pan (hold).
+    // Paused: no animation, no generation, no timer. A covered window does not stop it, and no Space swipe does.
     func setRunning(_ r: Bool) {
         if r == running { return }
         repan(running: r)
@@ -199,19 +231,21 @@ final class Landscape {
         // Only tiles behind the view go. A tile ahead stays even if the lead gets shorter: it is drawn from chunks
         // that may be freed already, and the view will use it soon.
         let lowN = rangeN.lowerBound, lowF = rangeF.lowerBound
-        prune(&nearTiles) { $0 < lowN }
-        prune(&farTiles) { $0 < lowF }
         // paper layers: the same range as the near tiles, made here (they need no engine)
         let paperFrom = Int((Double(rangeN.lowerBound) * K.tileW / Double(K.paperW)).rounded(.down))
         let paperTo = Int(((Double(rangeN.upperBound) + 1) * K.tileW / Double(K.paperW)).rounded(.down))
-        prune(&paperTiles) { $0 < paperFrom || $0 > paperTo }
-        for j in paperFrom...paperTo where paperTiles[j] == nil {
-            let l = makeTile(paperBox)
-            l.bounds = CGRect(x: 0, y: 0, width: Double(K.paperW) * geo.sPts, height: Double(geo.pxH) / geo.px)
-            l.position = CGPoint(x: paperX(j), y: 0)
-            l.contents = paper.image  // one image for all of them
-            l.contentsRect = Paper.contentsRect
-            paperTiles[j] = l
+        for p in panes {
+            prune(&p.near) { $0 < lowN }
+            prune(&p.far) { $0 < lowF }
+            prune(&p.paper) { $0 < paperFrom || $0 > paperTo }
+            for j in paperFrom...paperTo where p.paper[j] == nil {
+                let l = makeTile(p.paperBox)
+                l.bounds = CGRect(x: 0, y: 0, width: Double(K.paperW) * geo.sPts, height: Double(geo.pxH) / geo.px)
+                l.position = CGPoint(x: paperX(j), y: 0)
+                l.contents = paper.image  // one image for all of them
+                l.contentsRect = Paper.contentsRect
+                p.paper[j] = l
+            }
         }
         CATransaction.commit()
         engine.request(id: id, near: rangeN, far: rangeF, u: now)
@@ -227,9 +261,11 @@ final class Landscape {
         baseF = (now * K.parallax / K.tileW).rounded(.down) * K.tileW
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (k, l) in nearTiles { l.position = CGPoint(x: tileX(true, k), y: 0) }
-        for (k, l) in farTiles { l.position = CGPoint(x: tileX(false, k), y: 0) }
-        for (j, l) in paperTiles { l.position = CGPoint(x: paperX(j), y: 0) }
+        for p in panes {
+            for (k, l) in p.near { l.position = CGPoint(x: tileX(true, k), y: 0) }
+            for (k, l) in p.far { l.position = CGPoint(x: tileX(false, k), y: 0) }
+            for (j, l) in p.paper { l.position = CGPoint(x: paperX(j), y: 0) }
+        }
         repan()  // inside the same transaction: no frame shows tiles moved but the boxes not
         CATransaction.commit()
     }
@@ -246,26 +282,32 @@ final class Landscape {
         return l
     }
 
+    // Puts a tile into one pane. True if the pane did not have it.
+    @discardableResult
+    func setTile(_ p: Pane, near isNear: Bool, k: Int, contents: Any?) -> Bool {
+        let old = isNear ? p.near[k] : p.far[k]
+        let layer = old ?? makeTile(isNear ? p.nearBox : p.farBox)
+        layer.position = CGPoint(x: tileX(isNear, k), y: 0)
+        layer.contents = contents
+        if isNear { p.near[k] = layer } else { p.far[k] = layer }
+        return old == nil
+    }
+
     // A finished tile from the engine (main thread).
     func place(near isNear: Bool, k: Int, surface: IOSurface) {
         guard !stopped, k >= (isNear ? rangeN : rangeF).lowerBound else { return }  // behind the view: not needed
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let old = isNear ? nearTiles[k] : farTiles[k]
-        let layer = old ?? makeTile(isNear ? nearBox : farBox)
-        layer.position = CGPoint(x: tileX(isNear, k), y: 0)
-        layer.contents = surface
-        if old == nil {
+        for p in panes where setTile(p, near: isNear, k: k, contents: surface) {
             // A new tile fades in. If it comes late and is already in view, there is no hard edge.
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0.0
             fade.toValue = 1.0
             fade.duration = 0.8
             fade.preferredFrameRateRange = K.fps60
-            layer.add(fade, forKey: "fade")
+            (isNear ? p.near : p.far)[k]?.add(fade, forKey: "fade")
         }
         CATransaction.commit()
-        if isNear { nearTiles[k] = layer } else { farTiles[k] = layer }
         if !started { checkReady() }
     }
 
@@ -275,11 +317,9 @@ final class Landscape {
         stopped = true
         timer?.invalidate()
         timer = nil
-        if let o = occlusionObserver { NotificationCenter.default.removeObserver(o) }
-        occlusionObserver = nil
         engine.unregister(id: id)
         replaced?.stop()
         replaced = nil
-        window.close()
+        panes.forEach { $0.window.close() }
     }
 }
