@@ -199,6 +199,7 @@ final class Landscape: NSObject {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for p in panes where !p.animated { move(p, to: u) }
+        if swiping { pulse?.beat() }
         CATransaction.commit()
         #if !STORE
         stepStats.add()
@@ -238,6 +239,7 @@ final class Landscape: NSObject {
     static var alwaysAnimated = false  // test build only, to compare (Debug.swift)
     var link: CADisplayLink?  // always there while running: it also looks for swipes
     var swiping = false
+    var pulse: Pulse?  // refreshes the screen during a swipe. Not for test windows.
     var lastCheck = 0.0
     #if !STORE
     var stepStats = StepStats()
@@ -270,6 +272,7 @@ final class Landscape: NSObject {
         let window = panes[0].window
         window.alphaValue = 0
         window.orderFrontRegardless()
+        if !window.styleMask.contains(.titled) { pulse = Pulse(screenFrame: screenFrame) }
         updateDrive()
         NSAnimationContext.beginGrouping()
         NSAnimationContext.current.duration = 1
@@ -408,6 +411,8 @@ final class Landscape: NSObject {
         NotificationCenter.default.removeObserver(self)
         link?.invalidate()  // it holds this object
         link = nil
+        pulse?.close()
+        pulse = nil
         timer?.invalidate()
         timer = nil
         engine.unregister(id: id)
