@@ -15,11 +15,16 @@ final class LockScreen {
     private var timer: Timer?
     private var activity: NSObjectProtocol?  // without it App Nap slows the timer down
     private var busy = false
+    // macOS keeps its own copy of every photo in a cache (about 6 MB each, measured on 27.2; I found no cleanup). With a
+    // reused file name it shows the old copy. So the number of photos is limited: after that the last one stays.
+    private var left = 0
+    private static let maxPhotos = 20  // per lock or display wake
     private var count = Int(Date().timeIntervalSince1970)  // every photo has a new name: macOS keeps the old picture for the same name
     private let dir = URL.applicationSupportDirectory.appendingPathComponent("ShanShui/lock")
 
     func start(_ landscapes: @escaping @MainActor () -> [UInt32: Landscape]) {
         guard timer == nil else { return }
+        left = Self.maxPhotos
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Lock screen landscape")
         timer = commonTimer(seconds) { [weak self] _ in MainActor.assumeIsolated { self?.shoot(landscapes()) } }
@@ -35,8 +40,9 @@ final class LockScreen {
     }
 
     private func shoot(_ landscapes: [UInt32: Landscape]) {
-        guard !busy else { return }
+        guard !busy, left > 0 else { return }
         busy = true
+        left -= 1
         count += 1
         let shots = landscapes.filter { $0.value.started }.map { (id: $0.key, frame: $0.value.captureFrame(), url: dir.appendingPathComponent("\($0.key)-\(count).jpg")) }
         DispatchQueue.global(qos: .userInitiated).async {
