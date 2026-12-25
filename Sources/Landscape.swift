@@ -99,7 +99,9 @@ final class Landscape: NSObject {
         if panes.contains(where: { $0.window === n.object as? NSWindow }) { updateDrive() }
     }
 
-    var needsPane: Bool { started && !stopped && !panes.contains { $0.window.isOnActiveSpace } }
+    // The Space on the screen has no window of ours. One that is visible counts too: at the end of a swipe the window is there
+    // a moment before its Space is the active one.
+    var needsPane: Bool { started && !stopped && !panes.contains { $0.window.isOnActiveSpace || $0.visible } }
 
     // A Space was closed: macOS moved its window to this one. One is enough.
     func closeExtraPanes() {

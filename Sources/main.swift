@@ -240,7 +240,9 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return list.contains { w in
             guard w[kCGWindowLayer as String] as? Int == icons, let b = w[kCGWindowBounds as String] as? NSDictionary,
                   let r = CGRect(dictionaryRepresentation: b) else { return false }
-            return r.intersection(screen).width > screen.width / 2
+            // At its place: during a swipe the desktop that comes in is on the screen too, but the active Space is still the
+            // old one. A window made then would be for the wrong Space (and the Dock icon would show for it).
+            return abs(r.minX - screen.minX) < 1 && r.width > screen.width / 2
         }
     }
 
