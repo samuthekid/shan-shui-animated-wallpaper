@@ -41,6 +41,8 @@ final class LockScene {
             state = s
             tiles(id, g)
             move()
+            // The view has moved past the last tile: the app is gone. Stop, or this would go on after the unlock.
+            if near.isEmpty { locked = false }
         }
         drive()
         log.notice("scene: locked \(self.locked) near \(self.near.count) far \(self.far.count) paper \(self.papers.count)")

@@ -9,7 +9,15 @@ final class LockExport {
     private var landscapes: [UInt32: Landscape] = [:]
     private let q = DispatchQueue(label: "lock-export", qos: .userInitiated)
 
-    init() { LockLink.on("shown") { [weak self] in if self?.active == true { self?.answered = true } } }
+    init() {
+        LockLink.on("shown") { [weak self] in if self?.active == true { self?.answered = true } }
+        // The app was stopped while locked: tell the plug-in that it is over.
+        if var s = LockLink.read(), s.locked {
+            s.locked = false
+            state = s
+            send()
+        }
+    }
 
     func start(_ landscapes: [UInt32: Landscape]) {
         guard !active, !landscapes.isEmpty, let dir = LockLink.dir else { return }
