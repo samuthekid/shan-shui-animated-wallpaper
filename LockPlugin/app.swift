@@ -16,7 +16,7 @@ struct Guide: View {
                 if !installed { Button("Open the Mac App Store") { open("https://apps.apple.com/app/shan-shui-animated-wallpaper/id6824972219") } }
             }
             step(2, "Turn it on in the app", "Open Shan Shui. In its 山水 menu, turn on Show on Lock Screen. Keep the app running.") { EmptyView() }
-            step(3, "Choose the wallpaper", "In System Settings > Wallpaper, choose Shan Shui Lock Screen, then lock your Mac to see it.") {
+            step(3, "Choose the wallpaper", "In System Settings > Wallpaper, choose Shan Shui Lock Screen and turn on Show on all Spaces. Then lock your Mac to see it.") {
                 Button("Open Wallpaper Settings") { open("x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") }
             }
             Divider()
