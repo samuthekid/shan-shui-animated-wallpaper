@@ -27,6 +27,7 @@ enum Opt {
     static let seconds: Double? = Opt.value("--seconds").flatMap { Double($0) }
     static let debug: String? = Opt.value("--debug")
     static let sweep = CommandLine.arguments.contains("--sweep") && Opt.window  // test: change speed and density every 5 s
+    static let logU = CommandLine.arguments.contains("--log-u")  // the scroll position of every frame, in the test log
     static let still: String? = Opt.value("--still")  // no window: one 3840x2160 JPEG (the bundled background)
 }
 

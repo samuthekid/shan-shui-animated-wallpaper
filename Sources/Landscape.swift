@@ -141,17 +141,44 @@ final class Landscape: NSObject {
         timer?.tolerance = 0.5
     }
 
-    func currentU(_ now: Double = CACurrentMediaTime()) -> Double { running ? u + speed / geo.sPts * (now - t0) : u }
+    func currentU(_ now: Double = CACurrentMediaTime()) -> Double {
+        guard running && !held else { return u }
+        let t = now - t0, e = min(t, ease)
+        return u + speed / geo.sPts * (ease > 0 ? easeFrom * e + (1 - easeFrom) * e * e / (2 * ease) + (t - e) : t)
+    }
 
-    // Who moves the layers. A CA animation in the window server costs almost nothing, but it stands still while a fast
-    // Space swipe is held halfway (seen by hand on macOS 27.2). With frames that the app sends that is rare between two
-    // desktops, but it still happens, most of all next to a full screen app and in Low Power Mode: the app sends 60
-    // frames a second, and the screen does not show them. A video in a browser stops too, so it is macOS. Tried without
-    // effect during a swipe: changing the alpha, the order or the place of a window at each frame, a Metal layer, an
-    // extra window on all Spaces, a changing Dock icon. App frames cost 5-7% CPU. So:
-    //  - during a swipe, and until K.settleSeconds after it: the app moves every window, 60 frames a second
-    //  - else, a visible window: CA animation
-    //  - else, a hidden window: the app, a few frames a second, so that it already moves when a swipe brings it in
+    // A start eases in: at t0 the pan has the part easeFrom of its speed, and after `ease` seconds all of it.
+    var held = false  // see updateDrive
+    var ease = 0.0, easeFrom = 1.0
+
+    // Moves u to this moment. Then the state (speed, running, held, ease) can change without a jump.
+    func sync(_ now: Double) {
+        let t = now - t0
+        u = currentU(now)
+        if running && !held && t < ease {
+            easeFrom += (1 - easeFrom) * t / ease
+            ease -= t
+        } else {
+            ease = 0
+            easeFrom = 1
+        }
+        t0 = now
+    }
+
+    // Not for the lock screen plug-in: it goes on with a constant speed.
+    func startEase() {
+        ease = onTile == nil ? K.easeSeconds : 0
+        easeFrom = onTile == nil ? 0 : 1
+    }
+
+    // When the landscape moves, and who moves the layers.
+    // It stands still during a Space swipe (also in Mission Control) and while nobody sees it. While a swipe is held
+    // halfway macOS often does not refresh the screen (a video in a browser stops too, seen on macOS 27.2). A landscape that
+    // went on would jump to its new place when the screen is refreshed again. Now there is nothing to catch up with:
+    // it goes on from the same place, slowly at first (ease).
+    //  - for K.settleSeconds after a start: the app moves the layers, 60 frames a second
+    //  - then, a visible window: a CA animation in the window server. It costs almost nothing
+    //  - a hidden window: the app, a few frames a second, so that it is at the right place when a swipe brings it in
     func updateDrive(spaceChanged: Bool = false) {
         guard started, !stopped else { return }
         let now = CACurrentMediaTime()
@@ -161,9 +188,19 @@ final class Landscape: NSObject {
         if moving != swiping { testLog(moving ? "swipe begins" : "swipe ends") }
         #endif
         swiping = moving
+        let still = onTile == nil && (moving || !panes.contains { $0.visible })
+        if still != held {
+            sync(now)
+            held = still
+            if !still { startEase() }
+            changed = true
+            #if !STORE
+            testLog(still ? "stands still" : "goes on")
+            #endif
+        }
         for p in panes {
             p.visibleSince = p.visible ? (spaceChanged || moving ? now : p.visibleSince ?? now) : nil
-            let a = p.visibleSince.map { now - $0 > K.settleSeconds } ?? false
+            let a = !held && p.visibleSince.map { now - $0 > K.settleSeconds } ?? false && now - t0 >= ease
             changed = changed || a != p.animated
             p.animated = a
         }
@@ -182,7 +219,7 @@ final class Landscape: NSObject {
             link = (panes[0].window.screen ?? NSScreen.main)?.displayLink(target: self, selector: #selector(step))
             link?.add(to: .main, forMode: .common)
         }
-        link?.preferredFrameRateRange = moving || panes.contains { !$0.animated && $0.visible } ? K.fps60 : K.fpsHidden
+        link?.preferredFrameRateRange = !held && panes.contains { !$0.animated && $0.visible } ? K.fps60 : K.fpsHidden
     }
 
     // True while a window is not at its place: a Space swipe is going on, or is held halfway. There is no notification
@@ -207,6 +244,7 @@ final class Landscape: NSObject {
         for p in panes where !p.animated { move(p, to: u) }
         CATransaction.commit()
         #if !STORE
+        if Opt.logU { testLog(String(format: "u %.3f", u * geo.sPts)) }
         stepStats.add()
         #endif
     }
@@ -225,10 +263,12 @@ final class Landscape: NSObject {
     // the animation agree, and a restart does not jump.
     func repan(speed newSpeed: Double? = nil, running newRunning: Bool? = nil) {
         let now = CACurrentMediaTime()
-        u = currentU(now)
-        t0 = now
+        sync(now)
         if let s = newSpeed { speed = s }
-        if let r = newRunning { running = r }
+        if let r = newRunning {
+            if r && !running { startEase() }
+            running = r
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for p in panes {

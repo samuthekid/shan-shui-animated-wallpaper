@@ -40,6 +40,10 @@ final class LockExport {
                 self?.write(s, LockLink.tileFile("\(id)", near: near, k))
                 self?.q.async { LockLink.post("state") }
             }
+            // It was held (nobody sees the windows behind the lock screen) or easing in: on with the full speed.
+            land.sync(CACurrentMediaTime())
+            (land.ease, land.easeFrom) = (0, 1)
+            land.updateDrive()
         }
         update()
     }
