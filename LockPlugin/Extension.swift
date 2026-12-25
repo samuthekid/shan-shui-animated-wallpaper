@@ -236,7 +236,7 @@ enum Hosting {
             if h.size != size || h.scale != scale {  // the screen changed: a new landscape in the same root
                 h.scene.stop()
                 h.root.frame = CGRect(origin: .zero, size: size)
-                h.scene = LockScene(root: h.root, screen: display)
+                h.scene = LockScene(root: h.root, screen: display, preview: preview)
                 h.size = size
                 h.scale = scale
             }
@@ -249,7 +249,7 @@ enum Hosting {
             root.frame = CGRect(origin: .zero, size: size)
             root.contentsScale = scale
             ctx.layer = root
-            h = Hosted(ctx: ctx, root: root, scene: LockScene(root: root, screen: display), size: size, scale: scale, preview: preview)
+            h = Hosted(ctx: ctx, root: root, scene: LockScene(root: root, screen: display, preview: preview), size: size, scale: scale, preview: preview)
             surfaces[uuid] = h
         }
         log.notice("live: \(surfaces.count)")
@@ -276,9 +276,9 @@ enum Hosting {
         DispatchQueue.main.asyncAfter(deadline: .now() + graceSeconds, execute: work)
     }
 
-    // A still for the host: the bundled picture.
-    static func snapshot(_: UUID) -> AnyObject? {
-        let image = Bundle.main.url(forResource: "background-4k", withExtension: "jpg")
+    // A still for the host: the landscape, or the bundled picture before the first lock.
+    static func snapshot(_ uuid: UUID) -> AnyObject? {
+        let image = (surfaces[uuid] ?? surfaces.values.first)?.scene.picture() ?? Bundle.main.url(forResource: "landscape", withExtension: "jpg")
             .flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
         guard let image, let s = makeSurface(w: image.width, h: image.height) else { return nil }
         s.lock(options: [], seed: nil)

@@ -102,7 +102,7 @@ final class ShimViewModelsXPC: NSObject, NSSecureCoding {
 // The group of one tile, for the desktop and for the screen saver. nil if the private class is missing.
 func makeSettingsViewModels() -> AnyObject? {
     let bundleID = Bundle.main.bundleIdentifier ?? "com.samuapps.shanshui.lockplugin.wallpaper"
-    let picture = Bundle.main.url(forResource: "background-4k", withExtension: "jpg") ?? URL(fileURLWithPath: "/")
+    let picture = Bundle.main.url(forResource: "landscape", withExtension: "jpg") ?? URL(fileURLWithPath: "/")
     let id = ChoiceID(id: "shanshui", descriptor: .init(provider: bundleID, identifier: "shanshui", files: [], configuration: Data("shanshui".utf8)))
     let item = SettingsItem(
         id: id, localizedName: "Shan Shui Lock Screen", thumbnail: Image(url: picture),

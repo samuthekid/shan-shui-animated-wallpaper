@@ -36,8 +36,8 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var syncTimer: Timer?
     var paused = false  // not saved: the app always starts running
     var systemHolds = Set<String>()  // screen lock, display sleep, system sleep. Any one pauses. The menu and `paused` do not change.
-    // While the plug-in shows the landscape on the lock screen, the lock is no reason to pause (the display sleep is).
-    var systemPaused: Bool { !systemHolds.subtracting(lockExport.active ? ["lock"] : []).isEmpty }
+    var systemPaused: Bool { !systemHolds.isEmpty }
+    var handledLock = false  // the lock screen has its photos or the plug-in its tiles
     let lockScreen = LockScreen()
     let lockExport = LockExport()
     var sweepStep = 0  // for --sweep (Debug.swift)
@@ -114,34 +114,31 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applyPause() {
-        guard systemHolds.contains("lock"), LockScreen.enabled else {
-            lockExport.stop(landscapes)
-            landscapes.values.forEach { $0.paused = paused || systemPaused }
-            return lockScreen.unlock()
-        }
-        // With the plug-in: the landscape goes on. No answer within a second: there is no plug-in, so a photo.
-        let first = !lockExport.active && !lockedWithPhoto
-        if first { lockExport.start(landscapes) }
-        landscapes.values.forEach { $0.paused = paused || systemPaused }
-        lockExport.update(landscapes)
-        guard first else { return }
-        guard lockExport.active else { return photo() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.systemHolds.contains("lock"), !self.lockExport.answered else { return }
-                self.lockExport.stop(self.landscapes)
-                self.landscapes.values.forEach { $0.paused = true }
-                self.photo()
+        let locked = systemHolds.contains("lock") && LockScreen.enabled
+        if !locked { lockExport.stop() }
+        if locked && !handledLock {
+            // A screen with a picture as wallpaper gets a photo. Any other wallpaper (the plug-in, one of Apple's moving
+            // ones) must not be replaced: there is no way to put it back. If it is the plug-in, it gets the tiles.
+            handledLock = true
+            lockScreen.lock(landscapes.filter { LockScreen.hasPicture($0.key) })
+            lockExport.start(landscapes.filter { !LockScreen.hasPicture($0.key) })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.lockExport.active, !self.lockExport.answered else { return }
+                    self.lockExport.stop()  // nobody shows the tiles
+                    self.applyPause()
+                }
             }
         }
-    }
-
-    var lockedWithPhoto: Bool { lockScreen.locked }
-    func photo() {
-        #if !STORE
-        testLog("lock: photo")
-        #endif
-        lockScreen.lock(landscapes)
+        // While the plug-in shows a landscape, the lock is no reason to pause it (the display sleep is).
+        for (id, l) in landscapes {
+            l.paused = paused || !systemHolds.subtracting(lockExport.has(id) ? ["lock"] : []).isEmpty
+        }
+        lockExport.update()
+        if !locked {
+            handledLock = false
+            lockScreen.unlock()
+        }
     }
 
     @objc func toggleLockScreen(_ sender: NSMenuItem) {

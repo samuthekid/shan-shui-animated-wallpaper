@@ -5,19 +5,7 @@ import QuartzCore
 import ServiceManagement
 import UniformTypeIdentifiers
 
-// Composing one full frame from the tiles (paper, far, near), and "Export Current Frame…" (a PNG through a save panel).
-// The debug frames (Debug.swift) use the same composeFrame.
-
-// Everything that composeFrame needs, taken on the main thread at one moment. The surfaces are shared memory:
-// holding them copies nothing.
-typealias TileList = [(k: Int, surface: IOSurface)]
-
-struct FrameCapture {
-    let geo: Geo
-    let u: Double  // near scroll position (world units) at that moment. Far and paper follow from it.
-    let near: TileList
-    let far: TileList
-}
+// "Export Current Frame…": a PNG through a save panel. The frame is composed in Compose.swift.
 
 extension Landscape {
     // The tiles that cover the visible range, and the pan offset, at one `now`. Main thread. The pan keeps running.
@@ -35,43 +23,6 @@ extension Landscape {
 
     // The geometry of the PNG export: the tiles are drawn again at the backing scale.
     var exportGeo: Geo { Geo(wPts: geo.wPts, hPts: geo.hPts, scale: geo.scale, pixelScale: geo.scale) }
-}
-
-// Draws one tile surface into c. The pixels are read while the surface is locked.
-func drawSurface(_ s: IOSurface, in c: CGContext, rect: CGRect) {
-    s.lock(options: .readOnly, seed: nil)
-    defer { s.unlock(options: .readOnly, seed: nil) }
-    guard let src = CGContext(data: s.baseAddress, width: s.width, height: s.height, bitsPerComponent: 8,
-                              bytesPerRow: s.bytesPerRow, space: sRGB, bitmapInfo: K.bitmapInfo),
-          let img = src.makeImage()
-    else { return }
-    c.draw(img, in: rect)
-}
-
-// The picture of the screen: paper, far, near, in the full pixel size of the screen. Far tiles have fewer pixels
-// (see Geo): they are scaled up with high quality. One bitmap of the screen size; the image is made from it
-// without a copy.
-func composeFrame(_ f: FrameCapture) -> CGImage? {
-    let geo = f.geo
-    let pw = Int((geo.wPts * geo.px).rounded()), ph = geo.pxH
-    guard let c = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: K.bitmapInfo),
-          let paperImage = paper.image.cropping(to: CGRect(x: 1, y: 0, width: K.paperW, height: K.paperH))  // without the border columns
-    else { return nil }
-    let paperPx = Double(K.paperW) * geo.pn
-    var x = -f.u.truncatingRemainder(dividingBy: Double(K.paperW)) * geo.pn
-    c.interpolationQuality = .none
-    while x < Double(pw) {
-        c.draw(paperImage, in: CGRect(x: x, y: 0, width: paperPx, height: Double(ph)))
-        x += paperPx
-    }
-    c.interpolationQuality = .high
-    for t in f.far {
-        drawSurface(t.surface, in: c, rect: CGRect(x: (Double(t.k) * K.tileW - f.u * K.parallax) * geo.pn, y: 0, width: Double(geo.pxW), height: Double(ph)))
-    }
-    for t in f.near {
-        drawSurface(t.surface, in: c, rect: CGRect(x: (Double(t.k) * K.tileW - f.u) * geo.pn, y: 0, width: Double(geo.pxW), height: Double(ph)))
-    }
-    return c.makeImage()
 }
 
 // Writes the frame as a PNG (sRGB, DPI = 72 x backing scale, so that macOS shows the size in points).

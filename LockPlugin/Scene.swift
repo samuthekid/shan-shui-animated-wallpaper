@@ -4,7 +4,7 @@ import AppKit
 // It moves only while the screen is locked. Else it stands still and costs nothing.
 @MainActor
 final class LockScene {
-    let root: CALayer, screen: UInt32?
+    let root: CALayer, screen: UInt32?, preview: Bool
     var suspended = false { didSet { drive() } }
     private let paperBox = CALayer(), farBox = CALayer(), nearBox = CALayer()
     private var near: [Int: CALayer] = [:], far: [Int: CALayer] = [:], papers: [Int: CALayer] = [:]
@@ -13,12 +13,13 @@ final class LockScene {
     private var locked = false
     private static var paper: (stamp: Date, image: CGImage)?
 
-    init(root: CALayer, screen: UInt32?) {
+    init(root: CALayer, screen: UInt32?, preview: Bool) {
         self.root = root
         self.screen = screen
+        self.preview = preview
         root.backgroundColor = K.paperColor
         root.contentsGravity = .resizeAspectFill
-        root.contents = Bundle.main.url(forResource: "background-4k", withExtension: "jpg").flatMap { NSImage(contentsOf: $0) }?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        root.contents = Bundle.main.url(forResource: "landscape", withExtension: "jpg").flatMap { NSImage(contentsOf: $0) }?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         for b in [paperBox, farBox, nearBox] {
             b.anchorPoint = .zero
             b.bounds = CGRect(origin: .zero, size: root.bounds.size)
@@ -28,8 +29,9 @@ final class LockScene {
     }
 
     // The app wrote a new state or a new tile.
+    // The preview in System Settings always shows the bundled picture, like the tile below it.
     func refresh() {
-        guard let all = LockLink.read() else { return }
+        guard !preview, let all = LockLink.read() else { return }
         locked = all.locked
         let id = screen.map { "\($0)" }.flatMap { all.screens[$0] == nil ? nil : $0 } ?? all.screens.keys.sorted().first
         if let id, let s = all.screens[id] {
@@ -44,6 +46,16 @@ final class LockScene {
         log.notice("scene: locked \(self.locked) near \(self.near.count) far \(self.far.count) paper \(self.papers.count)")
     }
 
+    // The picture that stands still now. For the tile in System Settings and for the host.
+    func picture() -> CGImage? {
+        guard let g = geo, !near.isEmpty, let paper = paperImage() else { return nil }
+        let u = u()
+        func list(_ d: [Int: CALayer], _ from: Double) -> TileList {
+            visibleTiles(from: from, width: g.wUnits).compactMap { k in (d[k]?.contents as? IOSurface).map { (k, $0) } }
+        }
+        return composeFrame(FrameCapture(geo: g, u: u, near: list(near, u), far: list(far, u * K.parallax)), paper: paper)
+    }
+
     var shown: Bool { locked && !near.isEmpty }
 
     private func clear() {
@@ -55,9 +67,8 @@ final class LockScene {
 
     private func u(_ now: Double = CACurrentMediaTime()) -> Double {
         guard let s = state, let g = geo else { return 0 }
-        return locked ? s.u + s.speed / g.sPts * (now - s.t0) : stoppedAt ?? s.u
+        return locked ? s.u + s.speed / g.sPts * (now - s.t0) : s.u  // the app writes the last u on unlock
     }
-    private var stoppedAt: Double?
 
     private func drive() {
         let go = locked && !suspended && (state?.speed ?? 0) > 0
@@ -72,7 +83,6 @@ final class LockScene {
     private func move() {
         guard let g = geo else { return }
         let u = u(), sp = g.sPts
-        if locked { stoppedAt = u }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         paperBox.bounds.origin.x = (u - base) * sp

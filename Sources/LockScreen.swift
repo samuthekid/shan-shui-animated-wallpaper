@@ -12,13 +12,20 @@ final class LockScreen {
         set { UserDefaults.standard.set(newValue, forKey: "lockScreen") }
     }
     private static let savedKey = "lockScreenSaved"  // display ID -> path of the picture of the user
-    private(set) var locked = false
+    private var locked = false
     private var options: [UInt32: [NSWorkspace.DesktopImageOptionKey: Any]] = [:]  // scaling and color of the picture of the user
     private let dir = URL.applicationSupportDirectory.appendingPathComponent("ShanShui/lock")
 
-    // Call it when the landscapes are paused: the photo then shows exactly the frame that stays.
+    // Is the wallpaper of this screen a picture that can be put back? For everything else macOS answers with its default
+    // picture (seen on 27.3). A user of exactly that default picture gets no photo: better than to lose a wallpaper.
+    static func hasPicture(_ id: UInt32) -> Bool {
+        guard let s = NSScreen.screens.first(where: { displayID($0) == id }), let url = NSWorkspace.shared.desktopImageURL(for: s) else { return false }
+        return url.lastPathComponent != "DefaultDesktop.heic"
+    }
+
+    // Takes the photo of the frame that stays: the landscape pauses in the same turn (Wallpaper.applyPause).
     func lock(_ landscapes: [UInt32: Landscape]) {
-        guard !locked else { return }
+        guard !locked, !landscapes.isEmpty else { return }
         locked = true
         // A new name for every photo: with a known name macOS shows its old copy.
         let stamp = Int(Date().timeIntervalSince1970), dir = dir

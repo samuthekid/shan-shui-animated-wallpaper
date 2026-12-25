@@ -6,12 +6,14 @@ final class LockExport {
     private(set) var active = false
     private(set) var answered = false  // the plug-in shows the landscape
     private var state = LockState()
+    private var landscapes: [UInt32: Landscape] = [:]
     private let q = DispatchQueue(label: "lock-export", qos: .userInitiated)
 
     init() { LockLink.on("shown") { [weak self] in if self?.active == true { self?.answered = true } } }
 
     func start(_ landscapes: [UInt32: Landscape]) {
-        guard !active, let dir = LockLink.dir else { return }
+        guard !active, !landscapes.isEmpty, let dir = LockLink.dir else { return }
+        self.landscapes = landscapes
         active = true
         answered = false
         let texels = paper.texels
@@ -28,13 +30,15 @@ final class LockExport {
                 self?.q.async { LockLink.post("state") }
             }
         }
-        update(landscapes)
+        update()
     }
 
+    func has(_ id: UInt32) -> Bool { active && landscapes[id] != nil }
+
     // Also when the landscapes pause or go on (display sleep).
-    func update(_ landscapes: [UInt32: Landscape]) {
-        guard active else { return }
-        state.locked = true
+    func update(locked: Bool = true) {
+        guard active || !locked else { return }
+        state.locked = locked
         state.screens = [:]
         for (id, l) in landscapes where l.started {
             let now = CACurrentMediaTime()
@@ -43,12 +47,12 @@ final class LockExport {
         send()
     }
 
-    func stop(_ landscapes: [UInt32: Landscape]) {
+    func stop() {
         guard active else { return }
         active = false
         landscapes.values.forEach { $0.onTile = nil }
-        state.locked = false
-        send()
+        update(locked: false)
+        landscapes = [:]
     }
 
     private func send() {
