@@ -36,8 +36,10 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var syncTimer: Timer?
     var paused = false  // not saved: the app always starts running
     var systemHolds = Set<String>()  // screen lock, display sleep, system sleep. Any one pauses. The menu and `paused` do not change.
-    var systemPaused: Bool { !systemHolds.isEmpty }
+    // While the plug-in shows the landscape on the lock screen, the lock is no reason to pause (the display sleep is).
+    var systemPaused: Bool { !systemHolds.subtracting(lockExport.active ? ["lock"] : []).isEmpty }
     let lockScreen = LockScreen()
+    let lockExport = LockExport()
     var sweepStep = 0  // for --sweep (Debug.swift)
     let launched = Date()
 
@@ -112,8 +114,34 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applyPause() {
+        guard systemHolds.contains("lock"), LockScreen.enabled else {
+            lockExport.stop(landscapes)
+            landscapes.values.forEach { $0.paused = paused || systemPaused }
+            return lockScreen.unlock()
+        }
+        // With the plug-in: the landscape goes on. No answer within a second: there is no plug-in, so a photo.
+        let first = !lockExport.active && !lockedWithPhoto
+        if first { lockExport.start(landscapes) }
         landscapes.values.forEach { $0.paused = paused || systemPaused }
-        if systemHolds.contains("lock"), LockScreen.enabled { lockScreen.lock(landscapes) } else { lockScreen.unlock() }
+        lockExport.update(landscapes)
+        guard first else { return }
+        guard lockExport.active else { return photo() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.systemHolds.contains("lock"), !self.lockExport.answered else { return }
+                self.lockExport.stop(self.landscapes)
+                self.landscapes.values.forEach { $0.paused = true }
+                self.photo()
+            }
+        }
+    }
+
+    var lockedWithPhoto: Bool { lockScreen.locked }
+    func photo() {
+        #if !STORE
+        testLog("lock: photo")
+        #endif
+        lockScreen.lock(landscapes)
     }
 
     @objc func toggleLockScreen(_ sender: NSMenuItem) {

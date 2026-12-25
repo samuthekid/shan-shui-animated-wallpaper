@@ -7,7 +7,7 @@ final class Paper {
     let texels: [UInt32]  // 0x00RRGGBB
     let image: CGImage
 
-    init() {
+    convenience init() {
         let gx = 51, rows = 73  // one noise cell is about 10 texels
         let grid = (0..<gx * rows).map { _ in Double.random(in: 0..<1) }
         func smooth(_ t: Double) -> Double { t * t * (3 - 2 * t) }
@@ -28,6 +28,11 @@ final class Paper {
                 t[y * K.paperW + x] = UInt32(v) << 16 | UInt32(v * 0.95) << 8 | UInt32(v * 0.85)
             }
         }
+        self.init(texels: t)
+    }
+
+    // The lock screen plug-in makes its paper from the texels of the app: the near tiles have them baked in.
+    init(texels t: [UInt32]) {
         // The image has one extra column on each side (the last texel left, the first texel right). The layers show
         // only the middle part (contentsRect). So linear filtering at the edge of a layer reads the real neighbor
         // texel, and two paper layers side by side have no seam.

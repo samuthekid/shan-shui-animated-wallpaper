@@ -12,7 +12,7 @@ final class LockScreen {
         set { UserDefaults.standard.set(newValue, forKey: "lockScreen") }
     }
     private static let savedKey = "lockScreenSaved"  // display ID -> path of the picture of the user
-    private var locked = false
+    private(set) var locked = false
     private var options: [UInt32: [NSWorkspace.DesktopImageOptionKey: Any]] = [:]  // scaling and color of the picture of the user
     private let dir = URL.applicationSupportDirectory.appendingPathComponent("ShanShui/lock")
 

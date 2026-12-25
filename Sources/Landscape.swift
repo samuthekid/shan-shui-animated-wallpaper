@@ -239,6 +239,7 @@ final class Landscape: NSObject {
         CATransaction.commit()
     }
 
+    var onTile: ((Bool, Int, IOSurface) -> Void)?  // near, k, tile: the lock screen plug-in gets a copy (LockExport.swift)
     var link: CADisplayLink?  // always there while running: it also looks for swipes
     var swiping = false
     var lastCheck = 0.0
@@ -402,6 +403,7 @@ final class Landscape: NSObject {
         }
         CATransaction.commit()
         if !started { checkReady() }
+        onTile?(isNear, k, surface)
     }
 
     // Safe to call twice. Also stops the landscape that this one has replaced (if it is still there).

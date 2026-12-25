@@ -1,0 +1,143 @@
+import AppKit
+
+// The landscape in one surface of the system wallpaper. No engine: the tiles come from the app (Sources/LockLink.swift).
+// It moves only while the screen is locked. Else it stands still and costs nothing.
+@MainActor
+final class LockScene {
+    let root: CALayer, screen: UInt32?
+    var suspended = false { didSet { drive() } }
+    private let paperBox = CALayer(), farBox = CALayer(), nearBox = CALayer()
+    private var near: [Int: CALayer] = [:], far: [Int: CALayer] = [:], papers: [Int: CALayer] = [:]
+    private var geo: Geo?, state: LockState.Screen?, base = 0.0
+    private var step: Timer?, load: Timer?
+    private var locked = false
+    private static var paper: (stamp: Date, image: CGImage)?
+
+    init(root: CALayer, screen: UInt32?) {
+        self.root = root
+        self.screen = screen
+        root.backgroundColor = K.paperColor
+        root.contentsGravity = .resizeAspectFill
+        root.contents = Bundle.main.url(forResource: "background-4k", withExtension: "jpg").flatMap { NSImage(contentsOf: $0) }?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        for b in [paperBox, farBox, nearBox] {
+            b.anchorPoint = .zero
+            b.bounds = CGRect(origin: .zero, size: root.bounds.size)
+            root.addSublayer(b)
+        }
+        refresh()
+    }
+
+    // The app wrote a new state or a new tile.
+    func refresh() {
+        guard let all = LockLink.read() else { return }
+        locked = all.locked
+        let id = screen.map { "\($0)" }.flatMap { all.screens[$0] == nil ? nil : $0 } ?? all.screens.keys.sorted().first
+        if let id, let s = all.screens[id] {
+            let g = Geo(wPts: s.wPts, hPts: s.hPts, scale: s.scale)
+            if geo == nil || g.pxW != geo!.pxW || g.pxH != geo!.pxH || abs(s.u - (state?.u ?? s.u)) > 5000 { clear() }
+            geo = g
+            state = s
+            tiles(id, g)
+            move()
+        }
+        drive()
+        log.notice("scene: locked \(self.locked) near \(self.near.count) far \(self.far.count) paper \(self.papers.count)")
+    }
+
+    var shown: Bool { locked && !near.isEmpty }
+
+    private func clear() {
+        for l in [near, far, papers].flatMap(\.values) { l.removeFromSuperlayer() }
+        near = [:]; far = [:]; papers = [:]
+        base = 0
+        Self.paper = nil
+    }
+
+    private func u(_ now: Double = CACurrentMediaTime()) -> Double {
+        guard let s = state, let g = geo else { return 0 }
+        return locked ? s.u + s.speed / g.sPts * (now - s.t0) : stoppedAt ?? s.u
+    }
+    private var stoppedAt: Double?
+
+    private func drive() {
+        let go = locked && !suspended && (state?.speed ?? 0) > 0
+        if go == (step != nil) { return }
+        step?.invalidate(); load?.invalidate()
+        step = nil; load = nil
+        guard go else { return }
+        step = commonTimer(1 / 60) { [weak self] _ in MainActor.assumeIsolated { self?.move() } }
+        load = commonTimer(2) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
+    }
+
+    private func move() {
+        guard let g = geo else { return }
+        let u = u(), sp = g.sPts
+        if locked { stoppedAt = u }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        paperBox.bounds.origin.x = (u - base) * sp
+        nearBox.bounds.origin.x = (u - base) * sp
+        farBox.bounds.origin.x = (u * K.parallax - base * K.parallax) * sp
+        CATransaction.commit()
+    }
+
+    private func tiles(_ id: String, _ g: Geo) {
+        if near.isEmpty { base = u() }
+        let u = u(), sp = g.sPts
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        func fill(_ d: inout [Int: CALayer], _ box: CALayer, _ isNear: Bool, _ from: Double, _ base: Double) {
+            let r = visibleTiles(from: from, width: g.wUnits)
+            prune(&d) { $0 < r.lowerBound }
+            for k in r.lowerBound...(r.upperBound + 3) where d[k] == nil {  // three tiles ahead: 25 s at the normal speed
+                guard let f = LockLink.tileFile(id, near: isNear, k), let s = surface(f, isNear ? g.pxW : g.fpxW, isNear ? g.pxH : g.fpxH) else { continue }
+                let l = CALayer()
+                l.anchorPoint = .zero
+                l.bounds = CGRect(x: 0, y: 0, width: Double(g.pxW) / g.px, height: Double(g.pxH) / g.px)
+                l.position = CGPoint(x: (Double(k) * K.tileW - base) * sp, y: 0)
+                l.contents = s
+                box.addSublayer(l)
+                d[k] = l
+            }
+        }
+        fill(&near, nearBox, true, u, base)
+        fill(&far, farBox, false, u * K.parallax, base * K.parallax)
+        guard let image = paperImage() else { return }
+        let w = Double(K.paperW), a = Int((u / w).rounded(.down)), b = Int(((u + g.wUnits) / w).rounded(.down)) + 1
+        prune(&papers) { $0 < a }
+        for j in a...b where papers[j] == nil {
+            let l = CALayer()
+            l.anchorPoint = .zero
+            l.bounds = CGRect(x: 0, y: 0, width: w * sp, height: Double(g.pxH) / g.px)
+            l.position = CGPoint(x: (Double(j) * w - base) * sp, y: 0)
+            l.contents = image
+            l.contentsRect = Paper.contentsRect
+            paperBox.addSublayer(l)
+            papers[j] = l
+        }
+    }
+
+    private func surface(_ f: URL, _ w: Int, _ h: Int) -> IOSurface? {
+        guard let d = try? Data(contentsOf: f), let s = makeSurface(w: w, h: h), d.count == s.bytesPerRow * h else { return nil }
+        s.lock(options: [], seed: nil)
+        d.copyBytes(to: UnsafeMutableRawBufferPointer(start: s.baseAddress, count: d.count))
+        s.unlock(options: [], seed: nil)
+        return s
+    }
+
+    private func paperImage() -> CGImage? {
+        guard let f = LockLink.paperFile, let stamp = (try? FileManager.default.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date else { return nil }
+        if let p = Self.paper, p.stamp == stamp { return p.image }
+        guard let d = try? Data(contentsOf: f), d.count == K.paperW * K.paperH * 4 else { return nil }
+        let image = Paper(texels: d.withUnsafeBytes { Array($0.bindMemory(to: UInt32.self)) }).image
+        Self.paper = (stamp, image)
+        return image
+    }
+
+    func stop() {
+        step?.invalidate(); load?.invalidate()
+        step = nil; load = nil
+        clear()
+    }
+}
