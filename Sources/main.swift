@@ -32,6 +32,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let engine = Engine()
     var landscapes: [UInt32: Landscape] = [:]  // by display ID (in test mode: by window number)
     var nextWorld = 0
+    var spaceChanges = 0  // counts them, see spaceChanged
     var syncTimer: Timer?
     var paused = false  // not saved: the app always starts running
     var systemHolds = Set<String>()  // screen lock, display sleep, system sleep. Any one pauses. The menu and `paused` do not change.
@@ -180,12 +181,27 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #if !STORE
         testLog("SPACE changed")
         #endif
-        landscapes.values.forEach {
-            $0.closeExtraPanes()
-            $0.updateDrive(spaceChanged: true)
+        landscapes.values.forEach { $0.updateDrive(spaceChanged: true) }
+        coverSpaces()
+        // The notification can come before the Space is ready (seen with a new desktop that is clicked in Mission Control:
+        // the old one was still there 0.24 s later). So look again, until the next change.
+        spaceChanges += 1
+        let n = spaceChanges
+        for s in [0.4, 1, 2.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
+                MainActor.assumeIsolated { if let self, self.spaceChanges == n { self.coverSpaces() } }
+            }
         }
+    }
+
+    func coverSpaces() {
+        landscapes.values.forEach { $0.closeExtraPanes() }
         let bare = landscapes.filter { $0.value.needsPane && desktopIsShown(on: $0.key) }.values
-        if !bare.isEmpty { asRegular { bare.forEach { $0.coverActiveSpace() } } }
+        if bare.isEmpty { return }
+        #if !STORE
+        testLog("new window for this Space")
+        #endif
+        asRegular { bare.forEach { $0.coverActiveSpace() } }
     }
 
     // A normal Space shows the desktop icons (a window of the Finder), a full screen Space does not.
