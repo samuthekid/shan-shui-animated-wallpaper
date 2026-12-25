@@ -207,8 +207,8 @@ func wallpaperUUID(_ value: Any?, depth: Int = 0) -> UUID {
 // One surface that the host shows: the context, its root layer, the landscape in it.
 @MainActor
 final class Hosted {
-    let ctx: CAContext, root: CALayer, preview: Bool
-    var scene: LockScene, size: CGSize, scale: CGFloat
+    let ctx: CAContext, root: CALayer
+    var preview: Bool, scene: LockScene, size: CGSize, scale: CGFloat
     var teardown: DispatchWorkItem?
     init(ctx: CAContext, root: CALayer, scene: LockScene, size: CGSize, scale: CGFloat, preview: Bool) {
         self.ctx = ctx; self.root = root; self.scene = scene; self.size = size; self.scale = scale; self.preview = preview
@@ -233,12 +233,13 @@ enum Hosting {
             h = old
             h.teardown?.cancel()
             h.teardown = nil
-            if h.size != size || h.scale != scale {  // the screen changed: a new landscape in the same root
+            if h.size != size || h.scale != scale || h.preview != preview {  // a new scene in the same root
                 h.scene.stop()
                 h.root.frame = CGRect(origin: .zero, size: size)
                 h.scene = LockScene(root: h.root, screen: display, preview: preview)
                 h.size = size
                 h.scale = scale
+                h.preview = preview
             }
         } else {
             // An id for a display goes in the options. Without one, the plain remote context.
@@ -276,10 +277,9 @@ enum Hosting {
         DispatchQueue.main.asyncAfter(deadline: .now() + graceSeconds, execute: work)
     }
 
-    // A still for the host: the landscape, or the bundled picture before the first lock.
+    // The picture of the surface now, in an IOSurface for the host.
     static func snapshot(_ uuid: UUID) -> AnyObject? {
-        let image = (surfaces[uuid] ?? surfaces.values.first)?.scene.picture() ?? Bundle.main.url(forResource: "landscape", withExtension: "jpg")
-            .flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        let image = surfaces[uuid]?.scene.picture() ?? LockScene.still(preview: false)
         guard let image, let s = makeSurface(w: image.width, h: image.height) else { return nil }
         s.lock(options: [], seed: nil)
         CGContext(data: s.baseAddress, width: s.width, height: s.height, bitsPerComponent: 8, bytesPerRow: s.bytesPerRow,

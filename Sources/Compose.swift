@@ -36,7 +36,9 @@ func composeFrame(_ f: FrameCapture, paper image: CGImage = paper.image) -> CGIm
           let paperImage = image.cropping(to: CGRect(x: 1, y: 0, width: K.paperW, height: K.paperH))  // without the border columns
     else { return nil }
     let paperPx = Double(K.paperW) * geo.pn
-    var x = -f.u.truncatingRemainder(dividingBy: Double(K.paperW)) * geo.pn
+    // Whole pixels: CoreGraphics smooths the edge of a tile at a fraction of a pixel, and the paper shows as a thin line.
+    let shift = (f.u * geo.pn).rounded(), farShift = (f.u * K.parallax * geo.pn).rounded()
+    var x = -shift.truncatingRemainder(dividingBy: paperPx)
     c.interpolationQuality = .none
     while x < Double(pw) {
         c.draw(paperImage, in: CGRect(x: x, y: 0, width: paperPx, height: Double(ph)))
@@ -44,10 +46,10 @@ func composeFrame(_ f: FrameCapture, paper image: CGImage = paper.image) -> CGIm
     }
     c.interpolationQuality = .high
     for t in f.far {
-        drawSurface(t.surface, in: c, rect: CGRect(x: (Double(t.k) * K.tileW - f.u * K.parallax) * geo.pn, y: 0, width: Double(geo.pxW), height: Double(ph)))
+        drawSurface(t.surface, in: c, rect: CGRect(x: Double(t.k * geo.pxW) - farShift, y: 0, width: Double(geo.pxW), height: Double(ph)))
     }
     for t in f.near {
-        drawSurface(t.surface, in: c, rect: CGRect(x: (Double(t.k) * K.tileW - f.u) * geo.pn, y: 0, width: Double(geo.pxW), height: Double(ph)))
+        drawSurface(t.surface, in: c, rect: CGRect(x: Double(t.k * geo.pxW) - shift, y: 0, width: Double(geo.pxW), height: Double(ph)))
     }
     return c.makeImage()
 }

@@ -11,6 +11,7 @@ struct LockState: Codable {
         var u, t0, speed: Double  // like Landscape: near scroll position u at time t0. speed 0: it stands still.
     }
     var locked = false
+    var session = ""  // a new one for each lock
     var screens: [String: Screen] = [:]  // by display ID
 }
 

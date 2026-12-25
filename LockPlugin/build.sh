@@ -21,7 +21,7 @@ sw="swiftc -swift-version 5 -O -target arm64-apple-macos26.0"  # ponytail: Apple
 $sw -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain -module-name ShanShuiLock -import-objc-header LockPlugin/Bridging-Header.h \
   LockPlugin/{Extension,Choices,Scene}.swift Sources/{Render,Compose,Paper,Parser,Util,LockLink}.swift -o "$ext/Contents/MacOS/ShanShuiLock"
 $sw -parse-as-library LockPlugin/app.swift -o "$out/Contents/MacOS/ShanShuiLockPlugin"
-cp LockPlugin/landscape.jpg Resources/LICENSE-phosphene "$ext/Contents/Resources/"
+cp LockPlugin/landscape.jpg Resources/background-4k.jpg Resources/LICENSE-phosphene "$ext/Contents/Resources/"
 cp Resources/ShanShui.icns Resources/LICENSE-* "$out/Contents/Resources/"
 info "$ext/Contents/Info.plist" com.samuapps.shanshui.lockplugin.wallpaper ShanShuiLock "Shan Shui Lock Screen" 'XPC!' '<key>EXAppExtensionAttributes</key><dict><key>EXExtensionPointIdentifier</key><string>com.apple.wallpaper</string></dict>'
 info "$out/Contents/Info.plist" com.samuapps.shanshui.lockplugin ShanShuiLockPlugin "Shan Shui Lock Screen" APPL '<key>CFBundleIconFile</key><string>ShanShui</string>'

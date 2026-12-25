@@ -367,11 +367,8 @@ final class Landscape: NSObject {
     // All moving layers use linear filtering: at a fraction of a pixel nothing snaps and nothing steps.
     // A far tile has fewer pixels than a near tile, but the same bounds (in points): it is stretched to fit.
     func makeTile(_ box: CALayer) -> CALayer {
-        let l = CALayer()
-        l.anchorPoint = .zero
+        let l = tileLayer()
         l.bounds = CGRect(x: 0, y: 0, width: Double(geo.pxW) / geo.px, height: Double(geo.pxH) / geo.px)
-        l.magnificationFilter = .linear
-        l.minificationFilter = .linear
         box.addSublayer(l)
         return l
     }

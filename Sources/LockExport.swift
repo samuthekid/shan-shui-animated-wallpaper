@@ -6,6 +6,7 @@ final class LockExport {
     private(set) var active = false
     private(set) var answered = false  // the plug-in shows the landscape
     private var state = LockState()
+    private var activity: NSObjectProtocol?  // behind the lock screen App Nap would slow the engine down, and tiles would be missing
     private var landscapes: [UInt32: Landscape] = [:]
     private let q = DispatchQueue(label: "lock-export", qos: .userInitiated)
 
@@ -22,6 +23,8 @@ final class LockExport {
     func start(_ landscapes: [UInt32: Landscape]) {
         guard !active, !landscapes.isEmpty, let dir = LockLink.dir else { return }
         self.landscapes = landscapes
+        state.session = UUID().uuidString
+        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Lock screen landscape")
         active = true
         answered = false
         let texels = paper.texels
@@ -60,6 +63,8 @@ final class LockExport {
         active = false
         landscapes.values.forEach { $0.onTile = nil }
         update(locked: false)
+        activity.map(ProcessInfo.processInfo.endActivity)
+        activity = nil
         landscapes = [:]
     }
 

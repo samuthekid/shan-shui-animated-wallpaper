@@ -7,6 +7,17 @@ func commonTimer(_ interval: TimeInterval, repeats: Bool = true, _ block: @escap
     return t
 }
 
+// A layer for one tile. Its edges are not smoothed: the tiles move by fractions of a pixel, and two smoothed edges side by
+// side let the paper through (a lighter line of 1 px, up to 19 of 255 levels in dark ink).
+func tileLayer() -> CALayer {
+    let l = CALayer()
+    l.anchorPoint = .zero
+    l.edgeAntialiasingMask = []
+    l.magnificationFilter = .linear
+    l.minificationFilter = .linear
+    return l
+}
+
 // Removes the tiles for which drop(k) is true. The surface is freed when the window server lets go of it.
 func prune(_ tiles: inout [Int: CALayer], _ drop: (Int) -> Bool) {
     for (k, l) in tiles where drop(k) {

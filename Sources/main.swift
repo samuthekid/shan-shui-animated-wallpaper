@@ -61,6 +61,9 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
             c.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     if pause { self?.systemHolds.insert(hold) } else { self?.systemHolds.remove(hold) }
+                    // The display is on again behind the lock screen: ask the plug-in once more. It may not have
+                    // answered in time when the display went off before the lock.
+                    if !pause && hold != "lock" { self?.handledLock = false }
                     self?.applyPause()
                 }
             }

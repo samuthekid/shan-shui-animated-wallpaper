@@ -1,17 +1,19 @@
 import AppKit
 
 // The landscape in one surface of the system wallpaper. No engine: the tiles come from the app (Sources/LockLink.swift).
-// It moves only while the screen is locked. Else it stands still and costs nothing.
+// While the screen is locked it shows the landscape and moves it. All the other time, and without the app, it is plain
+// paper (the picture of "Apply App Background") and costs nothing. The landscape picture is for System Settings only.
 @MainActor
 final class LockScene {
     let root: CALayer, screen: UInt32?, preview: Bool
     var suspended = false { didSet { drive() } }
-    private let paperBox = CALayer(), farBox = CALayer(), nearBox = CALayer()
+    private let stage = CALayer(), paperBox = CALayer(), farBox = CALayer(), nearBox = CALayer()  // the boxes are in the stage
     private var near: [Int: CALayer] = [:], far: [Int: CALayer] = [:], papers: [Int: CALayer] = [:]
     private var geo: Geo?, state: LockState.Screen?, base = 0.0
+    private var session = ""  // of the tiles that are here
     private var step: Timer?, load: Timer?
     private var locked = false
-    private static var paper: (stamp: Date, image: CGImage)?
+    private static var paper: (session: String, image: CGImage)?
 
     init(root: CALayer, screen: UInt32?, preview: Bool) {
         self.root = root
@@ -19,38 +21,76 @@ final class LockScene {
         self.preview = preview
         root.backgroundColor = K.paperColor
         root.contentsGravity = .resizeAspectFill
-        root.contents = Bundle.main.url(forResource: "landscape", withExtension: "jpg").flatMap { NSImage(contentsOf: $0) }?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        for b in [paperBox, farBox, nearBox] {
+        root.contents = Self.still(preview: preview)
+        stage.opacity = 0
+        root.addSublayer(stage)
+        for b in [stage, paperBox, farBox, nearBox] {
             b.anchorPoint = .zero
+            b.position = .zero
             b.bounds = CGRect(origin: .zero, size: root.bounds.size)
-            root.addSublayer(b)
+            if b !== stage { stage.addSublayer(b) }
         }
         refresh()
     }
 
-    // The app wrote a new state or a new tile.
-    // The preview in System Settings always shows the bundled picture, like the tile below it.
-    func refresh() {
-        guard !preview, let all = LockLink.read() else { return }
-        locked = all.locked
-        let id = screen.map { "\($0)" }.flatMap { all.screens[$0] == nil ? nil : $0 } ?? all.screens.keys.sorted().first
-        if let id, let s = all.screens[id] {
-            let g = Geo(wPts: s.wPts, hPts: s.hPts, scale: s.scale)
-            if geo == nil || g.pxW != geo!.pxW || g.pxH != geo!.pxH || abs(s.u - (state?.u ?? s.u)) > 5000 { clear() }
-            geo = g
-            state = s
-            tiles(id, g)
-            move()
-            // The view has moved past the last tile: the app is gone. Stop, or this would go on after the unlock.
-            if near.isEmpty { locked = false }
-        }
-        drive()
-        log.notice("scene: locked \(self.locked) near \(self.near.count) far \(self.far.count) paper \(self.papers.count)")
+    static func still(preview: Bool) -> CGImage? {
+        Bundle.main.url(forResource: preview ? "landscape" : "background-4k", withExtension: "jpg")
+            .flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
     }
 
-    // The picture that stands still now. For the tile in System Settings and for the host.
+    // The app wrote a new state or a new tile. (The preview in System Settings always shows its picture.)
+    func refresh() {
+        guard !preview, let all = LockLink.read() else { return }
+        guard all.locked else { return unlock() }
+        // Every lock is a session. The tile numbers start again with each launch of the app, so tiles of another session
+        // must go: they would mix with the new ones.
+        if all.session != session {
+            clear()
+            session = all.session
+        }
+        let id = screen.map { "\($0)" }.flatMap { all.screens[$0] == nil ? nil : $0 } ?? all.screens.keys.sorted().first
+        guard let id, let s = all.screens[id] else { return unlock() }
+        locked = true
+        let g = Geo(wPts: s.wPts, hPts: s.hPts, scale: s.scale)
+        geo = g
+        state = s
+        tiles(id, g)
+        move()
+        // The view has moved past the last tile: the app is gone. Stop, or this would go on after the unlock.
+        if near.isEmpty { return unlock() }
+        show(true)
+        drive()
+        log.notice("scene: near \(self.near.count) far \(self.far.count) paper \(self.papers.count)")
+    }
+
+    var shown: Bool { locked && !near.isEmpty }
+
+    // The landscape stands still, and stays for a moment: the lock screen fades out over it. Then paper again.
+    private func unlock() {
+        guard locked else { return }
+        move()
+        locked = false
+        drive()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.locked else { return }
+                self.show(false)
+                self.clear()
+            }
+        }
+    }
+
+    private func show(_ on: Bool) {
+        guard stage.opacity != (on ? 1 : 0) else { return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(on ? 0.4 : 0)
+        stage.opacity = on ? 1 : 0
+        CATransaction.commit()
+    }
+
+    // What this surface shows now, for the host.
     func picture() -> CGImage? {
-        guard let g = geo, !near.isEmpty, let paper = paperImage() else { return nil }
+        guard shown, let g = geo, let paper = paperImage() else { return Self.still(preview: preview) }
         let u = u()
         func list(_ d: [Int: CALayer], _ from: Double) -> TileList {
             visibleTiles(from: from, width: g.wUnits).compactMap { k in (d[k]?.contents as? IOSurface).map { (k, $0) } }
@@ -58,18 +98,16 @@ final class LockScene {
         return composeFrame(FrameCapture(geo: g, u: u, near: list(near, u), far: list(far, u * K.parallax)), paper: paper)
     }
 
-    var shown: Bool { locked && !near.isEmpty }
-
     private func clear() {
         for l in [near, far, papers].flatMap(\.values) { l.removeFromSuperlayer() }
         near = [:]; far = [:]; papers = [:]
         base = 0
-        Self.paper = nil
+        session = ""
     }
 
-    private func u(_ now: Double = CACurrentMediaTime()) -> Double {
+    private func u() -> Double {
         guard let s = state, let g = geo else { return 0 }
-        return locked ? s.u + s.speed / g.sPts * (now - s.t0) : s.u  // the app writes the last u on unlock
+        return s.u + s.speed / g.sPts * (CACurrentMediaTime() - s.t0)
     }
 
     private func drive() {
@@ -104,8 +142,7 @@ final class LockScene {
             prune(&d) { $0 < r.lowerBound }
             for k in r.lowerBound...(r.upperBound + 3) where d[k] == nil {  // three tiles ahead: 25 s at the normal speed
                 guard let f = LockLink.tileFile(id, near: isNear, k), let s = surface(f, isNear ? g.pxW : g.fpxW, isNear ? g.pxH : g.fpxH) else { continue }
-                let l = CALayer()
-                l.anchorPoint = .zero
+                let l = tileLayer()
                 l.bounds = CGRect(x: 0, y: 0, width: Double(g.pxW) / g.px, height: Double(g.pxH) / g.px)
                 l.position = CGPoint(x: (Double(k) * K.tileW - base) * sp, y: 0)
                 l.contents = s
@@ -119,8 +156,7 @@ final class LockScene {
         let w = Double(K.paperW), a = Int((u / w).rounded(.down)), b = Int(((u + g.wUnits) / w).rounded(.down)) + 1
         prune(&papers) { $0 < a }
         for j in a...b where papers[j] == nil {
-            let l = CALayer()
-            l.anchorPoint = .zero
+            let l = tileLayer()
             l.bounds = CGRect(x: 0, y: 0, width: w * sp, height: Double(g.pxH) / g.px)
             l.position = CGPoint(x: (Double(j) * w - base) * sp, y: 0)
             l.contents = image
@@ -138,18 +174,20 @@ final class LockScene {
         return s
     }
 
+    // One image for all surfaces of a session.
     private func paperImage() -> CGImage? {
-        guard let f = LockLink.paperFile, let stamp = (try? FileManager.default.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date else { return nil }
-        if let p = Self.paper, p.stamp == stamp { return p.image }
-        guard let d = try? Data(contentsOf: f), d.count == K.paperW * K.paperH * 4 else { return nil }
+        if let p = Self.paper, p.session == session { return p.image }
+        guard let f = LockLink.paperFile, let d = try? Data(contentsOf: f), d.count == K.paperW * K.paperH * 4 else { return nil }
         let image = Paper(texels: d.withUnsafeBytes { Array($0.bindMemory(to: UInt32.self)) }).image
-        Self.paper = (stamp, image)
+        Self.paper = (session, image)
         return image
     }
 
     func stop() {
+        locked = false
         step?.invalidate(); load?.invalidate()
         step = nil; load = nil
         clear()
+        stage.removeFromSuperlayer()
     }
 }
