@@ -151,21 +151,6 @@ struct StepStats {
     }
 }
 
-@MainActor enum DockPulse {
-    static var on = false
-    private static var frame = 0
-    private static let view: NSImageView = { let v = NSImageView(image: NSApp.applicationIconImage); v.wantsLayer = true; return v }()
-    static func beat() {
-        frame += 1
-        guard on, frame % 2 == 0 else { return }  // 30 a second
-        let tile = NSApp.dockTile
-        if tile.contentView == nil { tile.contentView = view }
-        view.alphaValue = frame % 4 == 0 ? 1 : 0.97
-        tile.display()
-        if frame % 60 == 0 { testLog("dock beat, regular: \(NSApp.activationPolicy() == .regular)") }
-    }
-}
-
 // The test log: ~/Library/Logs/ShanShuiTest.log. Space changes, window visibility, late frames.
 let testLogFile: FileHandle? = {
     let u = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/ShanShuiTest.log")
@@ -191,19 +176,6 @@ extension Wallpaper {
         let i = menu.addItem(withTitle: "Test: old motion", action: #selector(testMotion(_:)), keyEquivalent: "")
         i.target = self
         i.state = Landscape.alwaysAnimated ? .on : .off
-        DockPulse.on = UserDefaults.standard.bool(forKey: "testDockPulse")
-        let d = menu.addItem(withTitle: "Test: Dock pulse", action: #selector(testDockPulse(_:)), keyEquivalent: "")
-        d.target = self
-        d.state = DockPulse.on ? .on : .off
-    }
-
-    // The Dock window does not slide with the Spaces. If the Dock icon changes during a swipe, does the screen refresh?
-    @objc func testDockPulse(_ i: NSMenuItem) {
-        DockPulse.on.toggle()
-        UserDefaults.standard.set(DockPulse.on, forKey: "testDockPulse")
-        testLog("dock pulse: \(DockPulse.on)")
-        i.state = DockPulse.on ? .on : .off
-        NSApp.setActivationPolicy(DockPulse.on ? .regular : .accessory)
     }
 
     @objc func testMotion(_ i: NSMenuItem) {

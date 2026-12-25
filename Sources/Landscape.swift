@@ -110,8 +110,8 @@ final class Landscape: NSObject {
     }
 
     // Gives the Space on the screen a window. Called when the active Space changes.
-    // ponytail: there is no public list of Spaces, so a Space gets its window at the first visit. Until then it shows
-    // the desktop picture.
+    // ponytail: no public API puts a window on another Space, so a Space gets its window at the first visit after the
+    // launch. Until then it shows the desktop picture. (Window restoration was tried: macOS puts all of them on one Space.)
     func coverActiveSpace() {
         guard needsPane else { return }
         let first = panes[0].window
@@ -142,10 +142,11 @@ final class Landscape: NSObject {
     func currentU(_ now: Double = CACurrentMediaTime()) -> Double { running ? u + speed / geo.sPts * (now - t0) : u }
 
     // Who moves the layers. A CA animation in the window server costs almost nothing, but it stands still while a fast
-    // Space swipe is held halfway (seen by hand on macOS 27.2). With frames that the app sends that is rare between two desktops, but it still
-    // happens, most of all next to a full screen app and in Low Power Mode: the app sends 60 frames a second, and the
-    // screen does not show them. Tried without effect during a swipe: changing the alpha, the order or the place of a
-    // window at each frame, a Metal layer, an extra window on all Spaces. App frames cost 5-7% CPU. So:
+    // Space swipe is held halfway (seen by hand on macOS 27.2). With frames that the app sends that is rare between two
+    // desktops, but it still happens, most of all next to a full screen app and in Low Power Mode: the app sends 60
+    // frames a second, and the screen does not show them. A video in a browser stops too, so it is macOS. Tried without
+    // effect during a swipe: changing the alpha, the order or the place of a window at each frame, a Metal layer, an
+    // extra window on all Spaces, a changing Dock icon. App frames cost 5-7% CPU. So:
     //  - during a swipe, and until K.settleSeconds after it: the app moves every window, 60 frames a second
     //  - else, a visible window: CA animation
     //  - else, a hidden window: the app, a few frames a second, so that it already moves when a swipe brings it in
@@ -204,7 +205,6 @@ final class Landscape: NSObject {
         for p in panes where !p.animated { move(p, to: u) }
         CATransaction.commit()
         #if !STORE
-        if swiping { DockPulse.beat() }
         stepStats.add()
         #endif
     }

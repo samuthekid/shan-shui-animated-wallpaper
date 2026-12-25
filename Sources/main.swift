@@ -204,12 +204,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // while the windows are made. The Dock icon shows for that time only.
     func asRegular(_ make: () -> Void) {
         NSApp.setActivationPolicy(.regular)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            #if !STORE
-            if DockPulse.on { NSApp.setActivationPolicy(.regular); return }  // again: right after the launch it is ignored
-            #endif
-            NSApp.setActivationPolicy(.accessory)
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.setActivationPolicy(.accessory) }
         make()
     }
 
