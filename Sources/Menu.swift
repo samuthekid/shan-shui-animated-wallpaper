@@ -120,7 +120,7 @@ extension Wallpaper {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 44))
         let label = NSTextField(labelWithString: title)
         label.frame = NSRect(x: 14, y: 24, width: 172, height: 16)
-        let slider = NSSlider(value: value, minValue: lo, maxValue: hi, target: self, action: action)
+        let slider = MenuSlider(value: value, minValue: lo, maxValue: hi, target: self, action: action)
         slider.frame = NSRect(x: 14, y: 4, width: 172, height: 20)
         // The menu is as wide as its longest item. The row and the slider follow that width.
         view.autoresizingMask = .width
@@ -131,5 +131,32 @@ extension Wallpaper {
         let item = NSMenuItem()
         item.view = view
         return item
+    }
+}
+
+// A slider that lets go. In a menu, the system slider misses the release of the mouse button outside the menu (easy at the
+// end of the bar) and is stuck after that (seen on macOS 27.3). This one follows the mouse itself until the release.
+final class MenuSlider: NSSlider {
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled, let cell = cell as? NSSliderCell, let window else { return }
+        let bar = cell.barRect(flipped: isFlipped), knob = cell.knobRect(flipped: isFlipped)
+        let from = bar.minX + knob.width / 2, length = max(1, bar.width - knob.width)
+        let x = convert(event.locationInWindow, from: nil).x
+        let grab = knob.insetBy(dx: -2, dy: -20).contains(NSPoint(x: x, y: knob.midY)) ? x - knob.midX : 0  // the knob stays under the mouse
+        var e = event
+        while true {
+            let part = min(1, max(0, (convert(e.locationInWindow, from: nil).x - grab - from) / length))
+            doubleValue = minValue + (maxValue - minValue) * Double(part)
+            sendAction(action, to: target)
+            if e.type == .leftMouseUp { return }
+            // The timeout is a second way out: the button is up, but the event went somewhere else.
+            while true {
+                if let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: Date(timeIntervalSinceNow: 0.1), inMode: .eventTracking, dequeue: true) {
+                    e = next
+                    break
+                }
+                if NSEvent.pressedMouseButtons & 1 == 0 { return }
+            }
+        }
     }
 }
