@@ -4,6 +4,8 @@
 <dict>
   <key>com.apple.security.app-sandbox</key><true/>
   <key>com.apple.security.files.user-selected.read-write</key><true/>
+  <!-- The folder that the lock screen plug-in reads (Sources/LockLink.swift). Xcode fills in the team ID. -->
+  <key>com.apple.security.application-groups</key><array><string>$(TeamIdentifierPrefix)shanshui</string></array>
   <!-- Xcode adds the application and team identifiers from the signing profile. -->
 </dict>
 </plist>

@@ -15,7 +15,7 @@ mkdir -p "$tmp/Contents/MacOS" "$tmp/Contents/Resources"
 # Universal binary: one slice per architecture, joined with lipo.
 slices=()
 for arch in arm64 x86_64; do
-  swiftc -swift-version 5 -O ${flags[@]+"${flags[@]}"} -target "$arch-apple-macos14.0" Sources/*.swift -o "$tmp/ShanShui-$arch"
+  swiftc -swift-version 5 -O ${flags[@]+"${flags[@]}"} -target "$arch-apple-macos26.0" Sources/*.swift -o "$tmp/ShanShui-$arch"
   slices+=("$tmp/ShanShui-$arch")
 done
 lipo -create "${slices[@]}" -output "$tmp/Contents/MacOS/ShanShui"
@@ -44,7 +44,7 @@ cat > "$tmp/Contents/Info.plist" <<EOT
   <key>ITSAppUsesNonExemptEncryption</key><false/>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
 </dict>
 </plist>
 EOT

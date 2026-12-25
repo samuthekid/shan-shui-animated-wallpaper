@@ -17,11 +17,14 @@ extension Wallpaper {
         let lock = menu.addItem(withTitle: "Show on Lock Screen", action: #selector(toggleLockScreen(_:)), keyEquivalent: "")
         lock.target = self
         lock.state = LockScreen.enabled ? .on : .off
-        let login = menu.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
+        let more = NSMenu()
+        more.delegate = self  // menuNeedsUpdate sets the checkmark of Open at Login
+        let login = more.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.tag = Wallpaper.loginTag
-        let more = NSMenu()
+        more.addItem(withTitle: "Animate Lock Screen…", action: #selector(showLockScreenHelp), keyEquivalent: "").target = self
         more.addItem(withTitle: "Apply App Background…", action: #selector(applyBackground), keyEquivalent: "").target = self
+        more.addItem(NSMenuItem.separator())
         more.addItem(withTitle: "GitHub", action: #selector(showGitHub), keyEquivalent: "").target = self
         more.addItem(withTitle: "Privacy Policy", action: #selector(showPrivacy), keyEquivalent: "").target = self
         more.addItem(withTitle: "About Shan Shui Animated Wallpaper", action: #selector(showAbout), keyEquivalent: "").target = self
@@ -92,6 +95,8 @@ extension Wallpaper {
     func open(_ url: String) { NSWorkspace.shared.open(URL(string: url)!) }
 
     @objc func showPrivacy() { open("https://samuapps.dev/shan-shui/privacy.html") }
+
+    @objc func showLockScreenHelp() { open("https://samuapps.dev/shan-shui/#lock-screen") }
 
     @objc func showGitHub() { open("https://github.com/samuthekid/shan-shui-animated-wallpaper") }
 
