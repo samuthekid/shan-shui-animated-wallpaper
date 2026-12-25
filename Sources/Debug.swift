@@ -161,29 +161,13 @@ func testLog(_ s: String) { try? testLogFile?.write(contentsOf: Data(String(form
 
 extension Wallpaper {
     func startTestLog() {
-        testLog("start, old motion: \(Landscape.alwaysAnimated)")
+        testLog("start")
         NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated {
                 guard let w = n.object as? NSWindow, let land = self?.landscapes.values.first(where: { $0.panes.contains { $0.window === w } }) else { return }
                 testLog("window \(land.panes.firstIndex { $0.window === w }!) visible=\(w.occlusionState.contains(.visible)) active=\(w.isOnActiveSpace)")
             }
         }
-    }
-
-    // A switch of the test build, to compare Space swipes by eye.
-    func addTestItems(_ menu: NSMenu) {
-        Landscape.alwaysAnimated = UserDefaults.standard.bool(forKey: "testOldMotion")
-        let i = menu.addItem(withTitle: "Test: old motion", action: #selector(testMotion(_:)), keyEquivalent: "")
-        i.target = self
-        i.state = Landscape.alwaysAnimated ? .on : .off
-    }
-
-    @objc func testMotion(_ i: NSMenuItem) {
-        Landscape.alwaysAnimated.toggle()
-        UserDefaults.standard.set(Landscape.alwaysAnimated, forKey: "testOldMotion")
-        testLog("old motion: \(Landscape.alwaysAnimated)")
-        i.state = Landscape.alwaysAnimated ? .on : .off
-        landscapes.values.forEach { $0.updateDrive() }
     }
 
     // --window [--windows N]: floating test windows, bottom right, stacked up. Each one is a world of the one engine.

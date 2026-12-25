@@ -26,6 +26,7 @@ func displayID(_ s: NSScreen) -> UInt32 {
 
 @MainActor
 final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    static let loginTag = 9002  // marks the Open at Login item (Menu.swift)
     static let exportTag = 9001  // marks the Export Frame item of the menu (Export.swift)
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let engine = Engine()

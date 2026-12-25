@@ -16,7 +16,7 @@ Requires macOS 14 or later.
 2. Use it to Pause, change Speed and Density, export the current frame as a PNG, or quit.
 3. The landscape runs on every connected display. It pauses by itself when the screen is locked or the Mac sleeps.
 
-To start it at login: System Settings → General → Login Items, then add the app.
+To start it at login, turn on Open at Login in the menu.
 
 ## Privacy
 

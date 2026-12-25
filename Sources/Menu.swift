@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 // The menu of the status item, and what its items do besides pause, speed and density (those are in main.swift).
 
@@ -16,9 +17,9 @@ extension Wallpaper {
         let lock = menu.addItem(withTitle: "Show on Lock Screen", action: #selector(toggleLockScreen(_:)), keyEquivalent: "")
         lock.target = self
         lock.state = LockScreen.enabled ? .on : .off
-        #if !STORE
-        addTestItems(menu)
-        #endif
+        let login = menu.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
+        login.target = self
+        login.tag = Wallpaper.loginTag
         let more = NSMenu()
         more.addItem(withTitle: "Apply App Background…", action: #selector(applyBackground), keyEquivalent: "").target = self
         more.addItem(withTitle: "GitHub", action: #selector(showGitHub), keyEquivalent: "").target = self
@@ -66,6 +67,25 @@ extension Wallpaper {
             for s in NSScreen.screens { try NSWorkspace.shared.setDesktopImageURL(copy, for: s, options: [:]) }
         } catch {
             say("The desktop picture could not be changed.", error.localizedDescription)
+        }
+    }
+
+    // Off until the user turns it on (App Review 2.4.5). The system keeps the state, and System Settings can change it too:
+    // so it is read each time the menu opens (menuNeedsUpdate).
+    @objc func toggleLogin() {
+        let app = SMAppService.mainApp
+        do {
+            switch app.status {
+            case .enabled: try app.unregister()
+            case .requiresApproval: SMAppService.openSystemSettingsLoginItems()  // the user turned it off there: only there it goes on again
+            default: try app.register()
+            }
+        } catch {
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.messageText = "Open at Login could not be changed."
+            a.informativeText = error.localizedDescription
+            a.runModal()
         }
     }
 

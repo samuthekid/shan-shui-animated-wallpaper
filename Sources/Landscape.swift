@@ -161,7 +161,7 @@ final class Landscape: NSObject {
         swiping = moving
         for p in panes {
             p.visibleSince = p.visible ? (spaceChanged || moving ? now : p.visibleSince ?? now) : nil
-            let a = Self.alwaysAnimated || p.visibleSince.map { now - $0 > K.settleSeconds } ?? false
+            let a = p.visibleSince.map { now - $0 > K.settleSeconds } ?? false
             changed = changed || a != p.animated
             p.animated = a
         }
@@ -171,7 +171,7 @@ final class Landscape: NSObject {
             testLog("moved by the window server: \(panes.map { $0.animated ? "yes" : "no" }.joined(separator: " "))")
             #endif
         }
-        guard running, !Self.alwaysAnimated else {
+        guard running else {
             link?.invalidate()  // it holds this object
             link = nil
             return
@@ -239,7 +239,6 @@ final class Landscape: NSObject {
         CATransaction.commit()
     }
 
-    static var alwaysAnimated = false  // test build only, to compare (Debug.swift)
     var link: CADisplayLink?  // always there while running: it also looks for swipes
     var swiping = false
     var lastCheck = 0.0

@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import IOSurface
 import QuartzCore
+import ServiceManagement
 import UniformTypeIdentifiers
 
 // Composing one full frame from the tiles (paper, far, near), and "Export Current Frame…" (a PNG through a save panel).
@@ -89,6 +90,7 @@ extension Wallpaper {
     // The Export Frame item follows the screens: it is made again when the menu opens.
     // One screen: the item exports it at once. Several: a submenu with one item per screen.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.item(withTag: Wallpaper.loginTag)?.state = SMAppService.mainApp.status == .enabled ? .on : .off
         guard let e = menu.items.first(where: { $0.tag == Wallpaper.exportTag }) else { return }
         e.submenu = nil
         e.title = "Export Frame"
