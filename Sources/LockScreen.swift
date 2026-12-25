@@ -13,6 +13,7 @@ final class LockScreen {
     }
     private static let savedKey = "lockScreenSaved"  // display ID -> path of the picture of the user
     private var locked = false
+    private var restoring = false
     private var options: [UInt32: [NSWorkspace.DesktopImageOptionKey: Any]] = [:]  // scaling and color of the picture of the user
     private let dir = URL.applicationSupportDirectory.appendingPathComponent("ShanShui/lock")
 
@@ -27,6 +28,7 @@ final class LockScreen {
     func lock(_ landscapes: [UInt32: Landscape]) {
         guard !locked, !landscapes.isEmpty else { return }
         locked = true
+        restoring = false
         // A new name for every photo: with a known name macOS shows its old copy.
         let stamp = Int(Date().timeIntervalSince1970), dir = dir
         let shots = landscapes.filter { $0.value.started }.map { (id: $0.key, frame: $0.value.captureFrame(), url: dir.appendingPathComponent("\($0.key)-\(stamp).jpg")) }
@@ -44,30 +46,52 @@ final class LockScreen {
         }
     }
 
+    private func isPhoto(_ url: URL?) -> Bool { url?.deletingLastPathComponent().lastPathComponent == "lock" && url?.pathComponents.contains("ShanShui") == true }
+
     private func show(_ photos: [UInt32: URL]) {
         guard locked else { return }  // unlocked in the meantime
         let ws = NSWorkspace.shared
-        var saved: [String: String] = [:]
+        var saved = UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: String] ?? [:]
         for s in NSScreen.screens where photos[displayID(s)] != nil {
-            guard let old = ws.desktopImageURL(for: s) else { continue }
+            // A photo of ours is not the picture of the user: then the one that is already saved stays.
+            guard let old = ws.desktopImageURL(for: s), !isPhoto(old) else { continue }
             saved["\(displayID(s))"] = old.path
             options[displayID(s)] = ws.desktopImageOptions(for: s)
         }
         UserDefaults.standard.set(saved, forKey: Self.savedKey)  // before the change
         for s in NSScreen.screens where saved["\(displayID(s))"] != nil {
-            do { try ws.setDesktopImageURL(photos[displayID(s)]!, for: s, options: [:]) } catch { NSLog("ShanShui lock screen: %@", "\(error)") }
+            guard let photo = photos[displayID(s)] else { continue }
+            do { try ws.setDesktopImageURL(photo, for: s, options: [:]) } catch { NSLog("ShanShui lock screen: %@", "\(error)") }
         }
     }
 
     // On unlock and at launch.
     func unlock() {
+        guard locked || !restoring else { return }
         locked = false
-        guard let saved = UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: String] else { return }
+        restoring = true
+        restore(tries: 6)
+    }
+
+    // macOS applies a change of the picture later, and two quick ones (lock, unlock) sometimes in the wrong order: then the
+    // photo stays. So look again after a moment, and put the picture back until it is really there.
+    private func restore(tries: Int) {
+        guard !locked, tries > 0, let saved = UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: String], !saved.isEmpty else {
+            restoring = false
+            return
+        }
         for s in NSScreen.screens {
-            guard let path = saved["\(displayID(s))"] else { continue }
+            guard let path = saved["\(displayID(s))"], tries == 6 || isPhoto(NSWorkspace.shared.desktopImageURL(for: s)) else { continue }
             do { try NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: path), for: s, options: options[displayID(s)] ?? [:]) } catch { NSLog("ShanShui restore: %@", "\(error)") }
         }
-        UserDefaults.standard.removeObject(forKey: Self.savedKey)
-        options = [:]
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.locked else { return }
+                if NSScreen.screens.contains(where: { saved["\(displayID($0))"] != nil && self.isPhoto(NSWorkspace.shared.desktopImageURL(for: $0)) }) { return self.restore(tries: tries - 1) }
+                UserDefaults.standard.removeObject(forKey: Self.savedKey)
+                self.options = [:]
+                self.restoring = false
+            }
+        }
     }
 }
