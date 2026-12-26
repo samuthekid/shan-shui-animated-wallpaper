@@ -1,0 +1,4 @@
+• “Show on Lock Screen”: uma imagem parada da paisagem quando o Mac está bloqueado. Substitui o papel de parede por uma imagem de papel liso e pergunta primeiro.
+• “Open at Login”, no menu More, abre a app ao iniciar sessão.
+• Mais fluida ao passar de um Space para outro. As secretárias novas também recebem a paisagem.
+• Requer o macOS 26 ou posterior.

@@ -1,0 +1,4 @@
+• “Show on Lock Screen”: una imagen fija del paisaje cuando el Mac está bloqueado. Sustituye tu fondo de pantalla por una imagen de papel liso y pregunta antes.
+• “Open at Login”, en el menú More, abre la app al iniciar sesión.
+• Más fluida al pasar de un Space a otro. Los escritorios nuevos también reciben el paisaje.
+• Requiere macOS 26 o posterior.

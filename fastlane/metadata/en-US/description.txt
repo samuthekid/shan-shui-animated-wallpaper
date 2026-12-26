@@ -1,0 +1,27 @@
+A Chinese ink landscape that never ends, drifting slowly across your Mac desktop.
+
+Mountains, mist, water, trees and small houses pass by behind your icons. The app draws the scene at random as it goes, so there is always something new to see. The name comes from shan shui (山水, “mountain and water”), the classic Chinese style of landscape painting.
+
+WHAT YOU CAN DO
+• Set the speed: slower or faster.
+• Set the density: fewer or more things in the scene.
+• Pause it at any time.
+• Save the current view as a PNG picture.
+• Show a still picture of the landscape on the lock screen.
+• Open the app at login.
+• See it on every connected display.
+
+OUT OF YOUR WAY
+The app lives in the menu bar. There is no permanent Dock icon and no window to manage. The animation stops by itself when the screen is locked or the Mac sleeps.
+
+PRIVATE
+No data collected. No ads, no purchases, no account. Your settings stay on your Mac.
+
+YOUR OWN WALLPAPER
+The landscape moves in a window behind your icons. The app changes your wallpaper only if you turn on Show on Lock Screen or use Apply App Background, and it asks you first. Both put a plain paper picture in its place. To go back, turn off Show on Lock Screen and choose your old wallpaper in System Settings > Wallpaper.
+
+GOOD TO KNOW
+Requires macOS 26 or later.
+
+CREDITS
+The landscape generator is based on shan-shui-inf by Lingdong Huang (MIT license). The app is open source: https://github.com/samuthekid/shan-shui-animated-wallpaper

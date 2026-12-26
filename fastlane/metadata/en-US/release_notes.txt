@@ -1,0 +1,4 @@
+• Show on Lock Screen: a still picture of the landscape when your Mac is locked. It replaces your wallpaper with a plain paper picture, and asks you first.
+• Open at Login, in the More menu.
+• Smoother when you swipe between Spaces. New desktops get the landscape too.
+• Requires macOS 26 or later.

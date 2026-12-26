@@ -1,0 +1,27 @@
+Eine endlose chinesische Tuschelandschaft, die langsam über den Schreibtisch deines Mac zieht.
+
+Berge, Nebel, Wasser, Bäume und kleine Häuser ziehen hinter deinen Symbolen vorbei. Die App zeichnet die Szene unterwegs nach dem Zufallsprinzip, deshalb gibt es immer etwas Neues zu sehen. Der Name kommt von Shan Shui (山水, „Berg und Wasser“), dem klassischen Stil der chinesischen Landschaftsmalerei.
+
+DAS KANNST DU TUN
+• Tempo einstellen: langsamer oder schneller.
+• Dichte einstellen: weniger oder mehr Elemente in der Szene.
+• Jederzeit anhalten.
+• Die aktuelle Ansicht als PNG-Bild sichern.
+• Ein Standbild der Landschaft auf dem Sperrbildschirm zeigen.
+• Die App bei der Anmeldung öffnen.
+• Die Landschaft auf allen angeschlossenen Displays sehen.
+
+UNAUFFÄLLIG
+Die App sitzt in der Menüleiste. Es gibt kein dauerhaftes Symbol im Dock und keine Fenster zu verwalten. Die Animation hält von selbst an, wenn der Bildschirm gesperrt ist oder der Mac schläft.
+
+PRIVAT
+Keine Datenerfassung. Keine Werbung, keine Käufe, kein Account. Deine Einstellungen bleiben auf deinem Mac.
+
+DEIN HINTERGRUNDBILD
+Die Landschaft bewegt sich in einem Fenster hinter deinen Symbolen. Die App ändert dein Hintergrundbild nur, wenn du „Show on Lock Screen“ einschaltest oder „Apply App Background“ verwendest, und sie fragt immer zuerst. Beide setzen ein schlichtes Papierbild ein. Um zurückzukehren, schalte „Show on Lock Screen“ aus und wähle dein altes Bild unter Systemeinstellungen > Hintergrundbild.
+
+GUT ZU WISSEN
+Erfordert macOS 26 oder neuer. Die Menüs der App sind auf Englisch.
+
+DANK
+Der Landschaftsgenerator basiert auf shan-shui-inf von Lingdong Huang (MIT-Lizenz). Die App ist Open Source: https://github.com/samuthekid/shan-shui-animated-wallpaper

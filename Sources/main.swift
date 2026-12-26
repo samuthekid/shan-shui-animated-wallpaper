@@ -26,15 +26,20 @@ func displayID(_ s: NSScreen) -> UInt32 {
 
 @MainActor
 final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    static let loginTag = 9002  // marks the Open at Login item (Menu.swift)
     static let exportTag = 9001  // marks the Export Frame item of the menu (Export.swift)
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let engine = Engine()
     var landscapes: [UInt32: Landscape] = [:]  // by display ID (in test mode: by window number)
     var nextWorld = 0
+    var spaceChanges = 0  // counts them, see spaceChanged
     var syncTimer: Timer?
     var paused = false  // not saved: the app always starts running
     var systemHolds = Set<String>()  // screen lock, display sleep, system sleep. Any one pauses. The menu and `paused` do not change.
     var systemPaused: Bool { !systemHolds.isEmpty }
+    var handledLock = false  // the lock screen has its photos or the plug-in its tiles
+    let lockScreen = LockScreen()
+    let lockExport = LockExport()
     var sweepStep = 0  // for --sweep (Debug.swift)
     let launched = Date()
 
@@ -56,12 +61,16 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
             c.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     if pause { self?.systemHolds.insert(hold) } else { self?.systemHolds.remove(hold) }
+                    // The display is on again behind the lock screen: ask the plug-in once more. It may not have
+                    // answered in time when the display went off before the lock.
+                    if !pause && hold != "lock" { self?.handledLock = false }
                     self?.applyPause()
                 }
             }
         }
         item.menu = makeMenu()
         engine.start()
+        lockScreen.unlock()
         NotificationCenter.default.addObserver(
             self, selector: #selector(showError(_:)), name: .generatorFailed, object: nil)
         if Opt.window {
@@ -72,6 +81,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(screensChanged),
                 name: NSApplication.didChangeScreenParametersNotification, object: nil)
+            wsc.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
             syncScreens()
         }
         if let s = Opt.seconds {
@@ -105,7 +115,38 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyPause()
     }
 
-    func applyPause() { landscapes.values.forEach { $0.paused = paused || systemPaused } }
+    func applyPause() {
+        let locked = systemHolds.contains("lock") && LockScreen.enabled
+        if !locked { lockExport.stop() }
+        if locked && !handledLock {
+            // The plug-in gets the tiles. Every other screen gets a photo.
+            handledLock = true
+            lockScreen.lock(landscapes.filter { !LockScreen.maybePlugin($0.key) })
+            lockExport.start(landscapes.filter { LockScreen.maybePlugin($0.key) })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.lockExport.active, !self.lockExport.answered else { return }
+                    self.lockExport.stop()  // nobody shows the tiles
+                    self.applyPause()
+                }
+            }
+        }
+        // While the plug-in shows a landscape, the lock is no reason to pause it (the display sleep is).
+        for (id, l) in landscapes {
+            l.paused = paused || !systemHolds.subtracting(lockExport.has(id) ? ["lock"] : []).isEmpty
+        }
+        lockExport.update()
+        if !locked {
+            handledLock = false
+            lockScreen.unlock()
+        }
+    }
+
+    @objc func toggleLockScreen(_ sender: NSMenuItem) {
+        if !LockScreen.enabled && !setPaperForLockScreen() { return }
+        LockScreen.enabled.toggle()
+        sender.state = LockScreen.enabled ? .on : .off
+    }
 
     @objc func speedChanged(_ s: NSSlider) { applySpeed(s.doubleValue) }
     @objc func densityChanged(_ s: NSSlider) { applyDensity(s.doubleValue) }
@@ -135,12 +176,12 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     //    ready and has faded in (see Landscape.checkReady), then the old one closes
     //  - a new screen: a new landscape
     //  - a screen that is gone: its landscape stops
-    //  Windows made while the app is .regular are drawn live in Space swipes and Mission Control. Windows made
-    //  while it is .accessory are not (they show the static desktop picture). So the app is .regular, briefly,
-    //  while the windows are made. The Dock icon shows for that time only.
     func syncScreens() {
-        NSApp.setActivationPolicy(.regular)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.setActivationPolicy(.accessory) }
+        asRegular(makeLandscapes)
+        if !systemHolds.contains("lock") { lockScreen.unlock() }  // a screen that was unplugged while locked is back
+    }
+
+    func makeLandscapes() {
         var seen = Set<UInt32>()
         for screen in NSScreen.screens {
             let key = displayID(screen)
@@ -162,6 +203,52 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
             land.stop()
             landscapes[key] = nil
         }
+    }
+
+    // The first visit to a Space makes its window (see asRegular). A Space with an app in full screen gets none:
+    // trying it would switch the Dock icon on and off at each visit, in the middle of the next swipe.
+    @objc func spaceChanged() {
+        landscapes.values.forEach { $0.updateDrive() }
+        coverSpaces()
+        // The notification can come before the Space is ready (seen with a new desktop that is clicked in Mission Control:
+        // the old one was still there 0.24 s later). So look again, until the next change.
+        spaceChanges += 1
+        let n = spaceChanges
+        for s in [0.4, 1, 2.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
+                MainActor.assumeIsolated { if let self, self.spaceChanges == n { self.coverSpaces() } }
+            }
+        }
+    }
+
+    func coverSpaces() {
+        landscapes.values.forEach { $0.closeExtraPanes() }
+        let bare = landscapes.filter { $0.value.needsPane && desktopIsShown(on: $0.key) }.values
+        if bare.isEmpty { return }
+        asRegular { bare.forEach { $0.coverActiveSpace() } }
+    }
+
+    // A normal Space shows the desktop icons (a window of the Finder), a full screen Space does not.
+    func desktopIsShown(on display: UInt32) -> Bool {
+        if NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").isEmpty { return true }
+        let icons = Int(CGWindowLevelForKey(.desktopIconWindow)), screen = CGDisplayBounds(display)
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.contains { w in
+            guard w[kCGWindowLayer as String] as? Int == icons, let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: b) else { return false }
+            // At its place: during a swipe the desktop that comes in is on the screen too, but the active Space is still the
+            // old one. A window made then would be for the wrong Space (and the Dock icon would show for it).
+            return abs(r.minX - screen.minX) < 1 && r.width > screen.width / 2
+        }
+    }
+
+    // Windows made while the app is .regular are drawn live in Space swipes and Mission Control. Windows made
+    // while it is .accessory are not (they show the static desktop picture). So the app is .regular, briefly,
+    // while the windows are made. The Dock icon shows for that time only.
+    func asRegular(_ make: () -> Void) {
+        NSApp.setActivationPolicy(.regular)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.setActivationPolicy(.accessory) }
+        make()
     }
 
     // One borderless, click-through, desktop-level window. Desktop icons stay above it.

@@ -1,0 +1,4 @@
+• “Show on Lock Screen”: un’immagine fissa del paesaggio quando il Mac è bloccato. Sostituisce lo sfondo con un’immagine di carta semplice e te lo chiede prima.
+• “Open at Login”, nel menu More, apre l’app al login.
+• Più fluida quando passi da uno spazio all’altro. Anche le nuove scrivanie ricevono il paesaggio.
+• Richiede macOS 26 o versioni successive.

@@ -1,0 +1,38 @@
+Shan Shui Animated Wallpaper is a menu bar app. It has no permanent Dock icon and no main window (LSUIElement). The Dock icon can appear briefly during screen changes.
+
+How to find it: after launch, look at the right side of the menu bar for a text item "山水". Click it. The menu has:
+- Pause / Resume
+- Speed (slider)
+- Density (slider)
+- Export Frame (a submenu with one item per display. With one display, no submenu: "Export Current Frame..." exports it)
+- Show on Lock Screen (off by default, described below)
+- More, a submenu with:
+  - Open at Login (off by default, uses SMAppService)
+  - Animate Lock Screen... (opens a page on our website in the browser. It describes an optional, free, separate Mac app that animates the lock screen. This app does not download or install it, and works fully without it)
+  - Apply App Background... (asks first, copies the plain paper picture to the app's Application Support folder, then sets that copy as the desktop picture of the current Space)
+  - GitHub (opens the project page in the browser)
+  - Privacy Policy
+  - About Shan Shui Animated Wallpaper (shows the open-source credit and MIT license)
+- Quit
+
+How it draws: the app shows a borderless, click-through window at desktop level, below the desktop icons. It uses only public APIs.
+
+When it changes the desktop picture (always with NSWorkspace.setDesktopImageURL):
+- Apply App Background: only after the user presses This Space in a confirmation window.
+- Show on Lock Screen: only after the user presses Turn On in a confirmation window. It then sets the plain paper picture. While this option is on, locking the Mac sets a still picture of the landscape, and unlocking puts the previous picture back. If the app was stopped while the Mac was locked, it does this at the next launch.
+Both options are off until the user turns them on.
+
+App Group entitlement: the app shares the drawn landscape with the optional separate app above through this folder, only while the Mac is locked and only if that app is installed. No personal data is in it.
+
+How to test:
+1. Launch the app. Wait about 8 seconds for the fade-in.
+2. Hide other windows (Show Desktop) to see the moving landscape.
+3. Move the Speed and Density sliders. The scene changes.
+4. Choose Pause (the scene freezes), then Resume.
+5. Choose Export Frame (or Export Current Frame... with one display) A save panel opens. Save one PNG.
+6. Choose Show on Lock Screen, then Turn On. Lock the Mac: the lock screen shows a still picture of the landscape. Unlock: the paper picture is back.
+7. Choose Quit. The process ends fully.
+
+No login, no network, no special permission. No data is collected.
+Open-source credit: shan-shui-inf by Lingdong Huang (MIT).
+Contact: GitHub Issues (https://github.com/samuthekid/shan-shui-animated-wallpaper/issues)

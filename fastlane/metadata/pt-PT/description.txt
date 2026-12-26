@@ -1,0 +1,27 @@
+Uma paisagem chinesa a tinta que nunca acaba e desliza devagar pela secretária do Mac.
+
+Montanhas, neblina, água, árvores e pequenas casas passam por trás dos ícones. A app desenha a cena ao acaso à medida que avança, por isso há sempre algo novo para ver. O nome vem de shan shui (山水, “montanha e água”), o estilo clássico da pintura de paisagem chinesa.
+
+O QUE PODE FAZER
+• Escolher a velocidade: mais lenta ou mais rápida.
+• Escolher a densidade: menos ou mais elementos na cena.
+• Pausar quando quiser.
+• Guardar a vista atual como imagem PNG.
+• Mostrar uma imagem parada da paisagem no ecrã bloqueado.
+• Abrir a app ao iniciar sessão.
+• Ver a paisagem em todos os ecrãs ligados.
+
+DISCRETA
+A app vive na barra de menus. Não tem ícone permanente na Dock nem janelas para gerir. A animação para sozinha quando o ecrã é bloqueado ou o Mac entra em repouso.
+
+PRIVADA
+Não recolhe dados. Sem anúncios, sem compras e sem conta. As definições ficam no seu Mac.
+
+O SEU PAPEL DE PAREDE
+A paisagem move-se numa janela por trás dos ícones. A app só muda o papel de parede se ligar “Show on Lock Screen” ou usar “Apply App Background”, e pergunta sempre primeiro. Ambos põem no lugar uma imagem de papel liso. Para voltar atrás, desligue “Show on Lock Screen” e escolha o papel de parede antigo em Definições do Sistema > Papel de parede.
+
+BOM SABER
+Requer o macOS 26 ou posterior. Os menus da app estão em inglês.
+
+CRÉDITOS
+O gerador da paisagem baseia-se em shan-shui-inf, de Lingdong Huang (licença MIT). A app é de código aberto: https://github.com/samuthekid/shan-shui-animated-wallpaper

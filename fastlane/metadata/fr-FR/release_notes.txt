@@ -1,0 +1,4 @@
+• « Show on Lock Screen » : une image fixe du paysage quand votre Mac est verrouillé. Elle remplace votre fond d’écran par une image de papier uni, après vous avoir demandé.
+• « Open at Login », dans le menu More, ouvre l’app à l’ouverture de session.
+• Plus fluide quand vous passez d’un espace à l’autre. Les nouveaux bureaux reçoivent aussi le paysage.
+• Nécessite macOS 26 ou version ultérieure.

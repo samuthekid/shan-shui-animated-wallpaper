@@ -15,7 +15,7 @@ mkdir -p "$tmp/Contents/MacOS" "$tmp/Contents/Resources"
 # Universal binary: one slice per architecture, joined with lipo.
 slices=()
 for arch in arm64 x86_64; do
-  swiftc -swift-version 5 -O ${flags[@]+"${flags[@]}"} -target "$arch-apple-macos14.0" Sources/*.swift -o "$tmp/ShanShui-$arch"
+  swiftc -swift-version 5 -O ${flags[@]+"${flags[@]}"} -target "$arch-apple-macos26.0" Sources/*.swift -o "$tmp/ShanShui-$arch"
   slices+=("$tmp/ShanShui-$arch")
 done
 lipo -create "${slices[@]}" -output "$tmp/Contents/MacOS/ShanShui"
@@ -36,15 +36,15 @@ cat > "$tmp/Contents/Info.plist" <<EOT
   <key>CFBundleName</key><string>Shan Shui Animated Wallpaper</string>
   <key>CFBundleDisplayName</key><string>Shan Shui Animated Wallpaper</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.1</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>1.1.0</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>CFBundleIconFile</key><string>ShanShui</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
   <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Samuel</string>
   <key>ITSAppUsesNonExemptEncryption</key><false/>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
 </dict>
 </plist>
 EOT

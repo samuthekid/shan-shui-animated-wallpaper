@@ -1,0 +1,27 @@
+Un paesaggio cinese a inchiostro senza fine che scorre piano sulla scrivania del tuo Mac.
+
+Montagne, nebbia, acqua, alberi e casette passano dietro le icone. L’app disegna la scena a caso mentre avanza, quindi c’è sempre qualcosa di nuovo da vedere. Il nome viene da shan shui (山水, “montagna e acqua”), lo stile classico della pittura di paesaggio cinese.
+
+COSA PUOI FARE
+• Regolare la velocità: più lenta o più veloce.
+• Regolare la densità: meno o più elementi nella scena.
+• Mettere in pausa quando vuoi.
+• Salvare la vista attuale come immagine PNG.
+• Mostrare un’immagine fissa del paesaggio sulla schermata di blocco.
+• Aprire l’app al login.
+• Vederlo su tutti gli schermi collegati.
+
+DISCRETA
+L’app sta nella barra dei menu. Non ha un’icona permanente nel Dock né finestre da gestire. L’animazione si ferma da sola quando lo schermo è bloccato o il Mac è in stop.
+
+PRIVATA
+Nessun dato raccolto. Niente pubblicità, acquisti o account. Le impostazioni restano sul tuo Mac.
+
+IL TUO SFONDO
+Il paesaggio si muove in una finestra dietro le icone. L’app cambia lo sfondo solo se attivi “Show on Lock Screen” o usi “Apply App Background”, e te lo chiede sempre prima. Entrambi mettono al suo posto un’immagine di carta semplice. Per tornare indietro, disattiva “Show on Lock Screen” e scegli il tuo vecchio sfondo in Impostazioni di Sistema > Sfondo.
+
+BUONO A SAPERSI
+Richiede macOS 26 o versioni successive. I menu dell’app sono in inglese.
+
+CREDITI
+Il generatore del paesaggio si basa su shan-shui-inf di Lingdong Huang (licenza MIT). L’app è open source: https://github.com/samuthekid/shan-shui-animated-wallpaper

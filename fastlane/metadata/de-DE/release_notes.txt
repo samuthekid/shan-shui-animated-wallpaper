@@ -1,0 +1,4 @@
+• „Show on Lock Screen“: ein Standbild der Landschaft, wenn dein Mac gesperrt ist. Es ersetzt dein Hintergrundbild durch ein schlichtes Papierbild und fragt zuerst.
+• „Open at Login“ im Menü „More“ öffnet die App bei der Anmeldung.
+• Flüssiger beim Wechsel zwischen Spaces. Neue Schreibtische bekommen die Landschaft ebenfalls.
+• Erfordert macOS 26 oder neuer.
