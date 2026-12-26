@@ -34,43 +34,58 @@ extension Wallpaper {
         return menu
     }
 
-    // The only place where the app changes the desktop picture, and only after the user presses This Space.
-    @objc func applyBackground() {
+    func say(_ title: String, _ text: String) {
         NSApp.activate(ignoringOtherApps: true)
-        func say(_ title: String, _ text: String) {
-            let a = NSAlert()
-            a.messageText = title
-            a.informativeText = text
-            a.runModal()
-        }
-        guard let url = Bundle.main.url(forResource: "background-4k", withExtension: "jpg") else {
-            return say("The picture is missing.", "This copy of the app has no background picture.")
-        }
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        a.runModal()
+    }
+
+    // The app changes the desktop picture only after the user presses the second button of this question (and on the lock
+    // screen, see LockScreen.swift). false: cancelled or failed.
+    private func setPaper(on screens: [NSScreen], _ title: String, _ text: String, button: String) -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Match Mission Control?"
-        alert.informativeText = """
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: "Cancel")  // the first button is the default
+        alert.addButton(withTitle: button)
+        guard alert.runModal() == .alertSecondButtonReturn else { return false }
+        do {
+            let paper = try LockScreen.paperPicture()
+            for s in screens { try NSWorkspace.shared.setDesktopImageURL(paper, for: s, options: [:]) }
+            return true
+        } catch {
+            say("The desktop picture could not be changed.", error.localizedDescription)
+            return false
+        }
+    }
+
+    @objc func applyBackground() {
+        _ = setPaper(on: NSScreen.screens, "Match Mission Control?", """
             Mission Control and the Spaces bar can't show the moving landscape. They show your desktop picture instead.
 
             Tap "This Space" to set a plain paper picture that matches the landscape. It only changes this Space. \
             To use it everywhere, choose "Show on all Spaces" in System Settings > Wallpaper.
-            """
-        alert.addButton(withTitle: "Cancel")  // the first button is the default
-        alert.addButton(withTitle: "This Space")
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
-        do {
-            // Copy the picture out of the app first, so it survives a rebuild, move or delete of the app.
-            // One copy for every Space (each Space is applied separately), so we never delete it.
-            // ponytail: if a future version ships a different picture, change this file name.
-            let fm = FileManager.default
-            let dir = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-                .appendingPathComponent("ShanShui")
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let copy = dir.appendingPathComponent("background-4k.jpg")
-            if !fm.fileExists(atPath: copy.path) { try fm.copyItem(at: url, to: copy) }
-            for s in NSScreen.screens { try NSWorkspace.shared.setDesktopImageURL(copy, for: s, options: [:]) }
-        } catch {
-            say("The desktop picture could not be changed.", error.localizedDescription)
+            """, button: "This Space")
+    }
+
+    // Show on Lock Screen goes on: the paper picture becomes the wallpaper. Nothing to do where the plug-in is the wallpaper,
+    // or where the paper is there already. false: the option stays off.
+    func setPaperForLockScreen() -> Bool {
+        let screens = NSScreen.screens.filter {
+            !LockScreen.maybePlugin(displayID($0)) && NSWorkspace.shared.desktopImageURL(for: $0)?.lastPathComponent != LockScreen.paperName
         }
+        return screens.isEmpty || setPaper(on: screens, "Replace your wallpaper?", """
+            Show on Lock Screen replaces your wallpaper with a plain paper picture. When you lock your Mac, a still picture \
+            of the landscape takes its place.
+
+            This only changes the current Space. After you turn it on, go to System Settings > Wallpaper and turn on \
+            "Show on all Spaces".
+
+            To go back, choose your old wallpaper there.
+            """, button: "Turn On")
     }
 
     // Off until the user turns it on (App Review 2.4.5). The system keeps the state, and System Settings can change it too:

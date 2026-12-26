@@ -20,7 +20,7 @@ To start it at login, turn on More → Open at Login in the menu.
 
 ## Lock screen
 
-**Show on Lock Screen** in the menu puts a still picture of the landscape on the lock screen. Your own wallpaper comes back when you unlock. It needs a picture as wallpaper: with one of Apple's moving wallpapers, or the default one, nothing changes.
+**Show on Lock Screen** in the menu puts a still picture of the landscape on the lock screen. It replaces your wallpaper with a plain paper picture, and asks you first. Then turn on **Show on all Spaces** in System Settings → Wallpaper. To go back, turn the option off and choose your old wallpaper there.
 
 **To animate it**, add the free lock screen plug-in. It is not in the App Store, because macOS has no public API for this. It needs the app, an Apple silicon Mac and macOS 26 or later.
 

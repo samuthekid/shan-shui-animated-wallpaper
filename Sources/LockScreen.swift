@@ -3,7 +3,8 @@ import ImageIO
 
 // The landscape on the lock screen (menu item, off by default). No public API draws there: macOS shows the desktop picture.
 // So on lock the animation pauses, and the desktop picture of each screen becomes a photo of its landscape, at that place.
-// On unlock the picture of the user is put back and the animation goes on from the same place.
+// On unlock the picture of before is put back and the animation goes on from the same place.
+// Turning it on sets the paper picture as wallpaper, after a question (Wallpaper.toggleLockScreen): that one can always be put back.
 // If the app was stopped while locked, the picture is put back at the next launch.
 @MainActor
 final class LockScreen {
@@ -11,17 +12,38 @@ final class LockScreen {
         get { UserDefaults.standard.bool(forKey: "lockScreen") }
         set { UserDefaults.standard.set(newValue, forKey: "lockScreen") }
     }
-    private static let savedKey = "lockScreenSaved"  // display ID -> path of the picture of the user
+    private static let savedKey = "lockScreenSaved"  // display ID -> path of the picture to put back
     private var locked = false
     private var restoring = false
     private var options: [UInt32: [NSWorkspace.DesktopImageOptionKey: Any]] = [:]  // scaling and color of the picture of the user
     private let dir = URL.applicationSupportDirectory.appendingPathComponent("ShanShui/lock")
 
-    // Is the wallpaper of this screen a picture that can be put back? For everything else macOS answers with its default
-    // picture (seen on 27.3). A user of exactly that default picture gets no photo: better than to lose a wallpaper.
+    // Is the wallpaper of this screen a picture that can be put back? For everything else (the plug-in, one of Apple's moving
+    // ones) macOS answers with its default picture (seen on 27.3).
     static func hasPicture(_ id: UInt32) -> Bool {
         guard let s = NSScreen.screens.first(where: { displayID($0) == id }), let url = NSWorkspace.shared.desktopImageURL(for: s) else { return false }
         return url.lastPathComponent != "DefaultDesktop.heic"
+    }
+
+    // The plug-in is a wallpaper too, and must not be replaced. macOS does not say that it is chosen, only that it is installed.
+    // ponytail: with the plug-in installed and a moving wallpaper of Apple chosen, nothing is shown on the lock screen.
+    static func maybePlugin(_ id: UInt32) -> Bool {
+        !hasPicture(id) && NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.samuapps.shanshui.lockplugin") != nil
+    }
+
+    // The plain paper picture. A copy outside the app, so it survives a rebuild, move or delete of the app.
+    // One copy for every Space (each Space is applied separately), so we never delete it.
+    // ponytail: if a future version ships a different picture, change this file name.
+    static let paperName = "background-4k.jpg"
+    static func paperPicture() throws -> URL {
+        guard let url = Bundle.main.url(forResource: paperName, withExtension: nil) else { throw CocoaError(.fileNoSuchFile) }
+        let fm = FileManager.default
+        let dir = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("ShanShui")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let copy = dir.appendingPathComponent(paperName)
+        if !fm.fileExists(atPath: copy.path) { try fm.copyItem(at: url, to: copy) }
+        return copy
     }
 
     // Takes the photo of the frame that stays: the landscape pauses in the same turn (Wallpaper.applyPause).
@@ -55,8 +77,11 @@ final class LockScreen {
         for s in NSScreen.screens where photos[displayID(s)] != nil {
             // A photo of ours is not the picture of the user: then the one that is already saved stays.
             guard let old = ws.desktopImageURL(for: s), !isPhoto(old) else { continue }
-            saved["\(displayID(s))"] = old.path
-            options[displayID(s)] = ws.desktopImageOptions(for: s)
+            // A Space that still has a wallpaper that can't be put back: from now on it has the paper picture.
+            let known = Self.hasPicture(displayID(s))
+            guard let back = known ? old : try? Self.paperPicture() else { continue }
+            saved["\(displayID(s))"] = back.path
+            options[displayID(s)] = known ? ws.desktopImageOptions(for: s) : nil
         }
         UserDefaults.standard.set(saved, forKey: Self.savedKey)  // before the change
         for s in NSScreen.screens where saved["\(displayID(s))"] != nil {

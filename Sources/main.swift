@@ -120,11 +120,10 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let locked = systemHolds.contains("lock") && LockScreen.enabled
         if !locked { lockExport.stop() }
         if locked && !handledLock {
-            // A screen with a picture as wallpaper gets a photo. Any other wallpaper (the plug-in, one of Apple's moving
-            // ones) must not be replaced: there is no way to put it back. If it is the plug-in, it gets the tiles.
+            // The plug-in gets the tiles. Every other screen gets a photo.
             handledLock = true
-            lockScreen.lock(landscapes.filter { LockScreen.hasPicture($0.key) })
-            lockExport.start(landscapes.filter { !LockScreen.hasPicture($0.key) })
+            lockScreen.lock(landscapes.filter { !LockScreen.maybePlugin($0.key) })
+            lockExport.start(landscapes.filter { LockScreen.maybePlugin($0.key) })
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, self.lockExport.active, !self.lockExport.answered else { return }
@@ -145,6 +144,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggleLockScreen(_ sender: NSMenuItem) {
+        if !LockScreen.enabled && !setPaperForLockScreen() { return }
         LockScreen.enabled.toggle()
         sender.state = LockScreen.enabled ? .on : .off
     }
