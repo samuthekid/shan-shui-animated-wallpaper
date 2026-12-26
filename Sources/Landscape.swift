@@ -188,7 +188,10 @@ final class Landscape: NSObject {
         if moving != swiping { testLog(moving ? "swipe begins" : "swipe ends") }
         #endif
         swiping = moving
-        let still = onTile == nil && (moving || !panes.contains { $0.visible })
+        // The last point of a swipe takes a moment, and the window server gives whole points only. A slow pan that starts in it
+        // looks like a step back: after a swipe to the left the window still creeps to the right (measured on macOS 27.3).
+        if moving { lastMoving = now }
+        let still = onTile == nil && (now - lastMoving < K.restSeconds || !panes.contains { $0.visible })
         if still != held {
             sync(now)
             held = still
@@ -232,7 +235,7 @@ final class Landscape: NSObject {
         return infos.contains { i in
             guard i[kCGWindowIsOnscreen as String] as? Bool == true, let b = i[kCGWindowBounds as String] as? NSDictionary,
                   let r = CGRect(dictionaryRepresentation: b) else { return false }
-            return abs(r.minX - screenFrame.minX) > 1
+            return abs(r.minX - screenFrame.minX) > 0.5
         }
     }
 
@@ -285,6 +288,7 @@ final class Landscape: NSObject {
     var link: CADisplayLink?  // always there while running: it also looks for swipes
     var swiping = false
     var lastCheck = 0.0
+    var lastMoving = 0.0
     #if !STORE
     var stepStats = StepStats()
     #endif

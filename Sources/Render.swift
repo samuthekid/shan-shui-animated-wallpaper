@@ -27,6 +27,7 @@ enum K {
     static let fps60 = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)  // pan and fade ask for 60 fps
     static let fpsHidden = CAFrameRateRange(minimum: 8, maximum: 15, preferred: 12)  // windows on other Spaces (see Landscape.updateDrive)
     static let swipeCheckSeconds = 0.07  // how often to look if a Space swipe is going on
+    static let restSeconds = 0.3  // the end of a swipe is a slow creep: the pan starts this long after it (see Landscape.updateDrive)
     static let easeSeconds = 0.8  // the pan needs this time to reach its speed after a stop
     static let settleSeconds = 2.0  // after this time on the screen the window server takes over the pan
     static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue  // BGRA
