@@ -177,7 +177,10 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     //    ready and has faded in (see Landscape.checkReady), then the old one closes
     //  - a new screen: a new landscape
     //  - a screen that is gone: its landscape stops
-    func syncScreens() { asRegular(makeLandscapes) }
+    func syncScreens() {
+        asRegular(makeLandscapes)
+        if !systemHolds.contains("lock") { lockScreen.unlock() }  // a screen that was unplugged while locked is back
+    }
 
     func makeLandscapes() {
         var seen = Set<UInt32>()

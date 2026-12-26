@@ -90,7 +90,7 @@ final class LockScreen {
         }
     }
 
-    // On unlock and at launch.
+    // On unlock, at launch, and when a screen comes back (Wallpaper.syncScreens).
     func unlock() {
         guard locked || !restoring else { return }
         locked = false
@@ -113,8 +113,11 @@ final class LockScreen {
             MainActor.assumeIsolated {
                 guard let self, !self.locked else { return }
                 if NSScreen.screens.contains(where: { saved["\(displayID($0))"] != nil && self.isPhoto(NSWorkspace.shared.desktopImageURL(for: $0)) }) { return self.restore(tries: tries - 1) }
-                UserDefaults.standard.removeObject(forKey: Self.savedKey)
-                self.options = [:]
+                // A screen that was unplugged while locked still has the photo: macOS keeps the picture of each display.
+                // Its entry stays until the screen is back.
+                let here = Set(NSScreen.screens.map(displayID))
+                UserDefaults.standard.set(saved.filter { id, _ in !here.contains { "\($0)" == id } }, forKey: Self.savedKey)
+                self.options = self.options.filter { !here.contains($0.key) }
                 self.restoring = false
             }
         }
