@@ -88,7 +88,6 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + s) { exit(0) }
         }
         #if !STORE
-        startTestLog()
         if let dir = Opt.debug { startDebug(dir) }
         if Opt.sweep { startSweep() }
         #endif
@@ -209,9 +208,6 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // The first visit to a Space makes its window (see asRegular). A Space with an app in full screen gets none:
     // trying it would switch the Dock icon on and off at each visit, in the middle of the next swipe.
     @objc func spaceChanged() {
-        #if !STORE
-        testLog("SPACE changed")
-        #endif
         landscapes.values.forEach { $0.updateDrive(spaceChanged: true) }
         coverSpaces()
         // The notification can come before the Space is ready (seen with a new desktop that is clicked in Mission Control:
@@ -229,9 +225,6 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
         landscapes.values.forEach { $0.closeExtraPanes() }
         let bare = landscapes.filter { $0.value.needsPane && desktopIsShown(on: $0.key) }.values
         if bare.isEmpty { return }
-        #if !STORE
-        testLog("new window for this Space")
-        #endif
         asRegular { bare.forEach { $0.coverActiveSpace() } }
     }
 

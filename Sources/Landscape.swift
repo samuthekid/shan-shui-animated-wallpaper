@@ -195,9 +195,6 @@ final class Landscape: NSObject {
         let now = CACurrentMediaTime()
         var changed = false
         let moving = isSwiping()
-        #if !STORE
-        if moving != swiping { testLog(moving ? "swipe begins" : "swipe ends") }
-        #endif
         swiping = moving
         // The last point of a swipe takes a moment, and the window server gives whole points only. A slow pan that starts in it
         // looks like a step back: after a swipe to the left the window still creeps to the right (measured on macOS 27.3).
@@ -208,9 +205,6 @@ final class Landscape: NSObject {
             held = still
             if !still { startEase() }
             changed = true
-            #if !STORE
-            testLog(still ? "stands still" : "goes on")
-            #endif
         }
         for p in panes {
             p.visibleSince = p.visible ? (spaceChanged || moving ? now : p.visibleSince ?? now) : nil
@@ -220,9 +214,6 @@ final class Landscape: NSObject {
         }
         if changed {
             repan()
-            #if !STORE
-            testLog("moved by the window server: \(panes.map { $0.animated ? "yes" : "no" }.joined(separator: " "))")
-            #endif
         }
         guard running else {
             link?.invalidate()  // it holds this object
@@ -257,10 +248,6 @@ final class Landscape: NSObject {
         CATransaction.setDisableActions(true)
         for p in panes where !p.animated { move(p, to: u) }
         CATransaction.commit()
-        #if !STORE
-        if Opt.logU { testLog(String(format: "u %.3f", u * geo.sPts)) }
-        stepStats.add()
-        #endif
     }
 
     // The three layers of a pane at scroll position u. Paper and near: the same numbers, so the paper grain does not
@@ -300,9 +287,6 @@ final class Landscape: NSObject {
     var swiping = false
     var lastCheck = 0.0
     var lastMoving = 0.0
-    #if !STORE
-    var stepStats = StepStats()
-    #endif
 
     // One linear animation of bounds.origin.x. rate is in points per second.
     func pan(_ box: CALayer, rate: Double, at now: Double) {

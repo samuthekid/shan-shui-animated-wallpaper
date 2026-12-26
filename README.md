@@ -1,6 +1,6 @@
 # Shan Shui Animated Wallpaper
 
-An endless Chinese ink landscape that drifts slowly across your Mac desktop. Mountains, mist, water and trees, a new scene each time. A tiny menu-bar app, native, with very low CPU use.
+An endless Chinese ink landscape that drifts slowly across your Mac desktop. Mountains, mist, water and trees, a new scene each time. A tiny native menu-bar app.
 
 **→ [samuapps.dev/shan-shui](https://samuapps.dev/shan-shui/)**
 

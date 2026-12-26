@@ -27,7 +27,6 @@ enum Opt {
     static let seconds: Double? = Opt.value("--seconds").flatMap { Double($0) }
     static let debug: String? = Opt.value("--debug")
     static let sweep = CommandLine.arguments.contains("--sweep") && Opt.window  // test: change speed and density every 5 s
-    static let logU = CommandLine.arguments.contains("--log-u")  // the scroll position of every frame, in the test log
     static let still: String? = Opt.value("--still")  // no window: one 3840x2160 JPEG (the bundled background)
 }
 
@@ -136,41 +135,7 @@ extension Landscape {
     exit(0)
 }
 
-// How many frames the app sent, one log line per 0.2 s, and every gap.
-struct StepStats {
-    var bin = 0, count = 0, last = 0.0
-    mutating func add() {
-        let now = CACurrentMediaTime(), b = Int(now * 5)
-        if last > 0, now - last > 0.12 { testLog("GAP \(Int((now - last) * 1000)) ms without a frame") }
-        last = now
-        if b != bin {
-            if count > 4 { testLog("frames \(count)") }
-            bin = b
-            count = 0
-        }
-        count += 1
-    }
-}
-
-// The test log: ~/Library/Logs/ShanShuiTest.log. Space changes, window visibility, late frames.
-let testLogFile: FileHandle? = {
-    let u = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/ShanShuiTest.log")
-    FileManager.default.createFile(atPath: u.path, contents: nil)
-    return try? FileHandle(forWritingTo: u)
-}()
-func testLog(_ s: String) { try? testLogFile?.write(contentsOf: Data(String(format: "%.3f %@\n", CACurrentMediaTime(), s).utf8)) }
-
 extension Wallpaper {
-    func startTestLog() {
-        testLog("start")
-        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] n in
-            MainActor.assumeIsolated {
-                guard let w = n.object as? NSWindow, let land = self?.landscapes.values.first(where: { $0.panes.contains { $0.window === w } }) else { return }
-                testLog("window \(land.panes.firstIndex { $0.window === w }!) visible=\(w.occlusionState.contains(.visible)) active=\(w.isOnActiveSpace)")
-            }
-        }
-    }
-
     // --window [--windows N]: floating test windows, bottom right, stacked up. Each one is a world of the one engine.
     func makeTestWindows() {
         let screen = NSScreen.main ?? NSScreen.screens[0]
