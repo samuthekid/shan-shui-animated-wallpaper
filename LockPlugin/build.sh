@@ -19,7 +19,7 @@ info() { # $1 = file, $2 = id, $3 = executable, $4 = name, $5 = type, $6 = extra
 }
 sw="swiftc -swift-version 5 -O -target arm64-apple-macos26.0"  # ponytail: Apple Silicon only, add x86_64 for a release
 $sw -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain -module-name ShanShuiLock -import-objc-header LockPlugin/Bridging-Header.h \
-  LockPlugin/{Extension,Choices,Scene}.swift Sources/{Render,Compose,Paper,Parser,Util,LockLink}.swift -o "$ext/Contents/MacOS/ShanShuiLock"
+  LockPlugin/{Extension,Choices,Scene}.swift Sources/{Render,Compose,Paper,Util,LockLink}.swift -o "$ext/Contents/MacOS/ShanShuiLock"
 $sw -parse-as-library LockPlugin/app.swift -o "$out/Contents/MacOS/ShanShuiLockPlugin"
 cp LockPlugin/landscape.jpg Resources/background-4k.jpg Resources/LICENSE-phosphene "$ext/Contents/Resources/"
 cp Resources/ShanShui.icns Resources/LICENSE-* "$out/Contents/Resources/"

@@ -11,12 +11,8 @@ extension Landscape {
     // The tiles that cover the visible range, and the pan offset, at one `now`. Main thread. The pan keeps running.
     func captureFrame() -> FrameCapture {
         let u = currentU(CACurrentMediaTime())
-        func visible(_ tiles: [Int: CALayer], from: Double) -> TileList {
-            var r: TileList = []
-            for k in visibleTiles(from: from, width: geo.wUnits) {
-                if let s = tiles[k]?.contents as? IOSurface { r.append((k, s)) }
-            }
-            return r
+        func visible(_ tiles: [Int: Tile], from: Double) -> TileList {
+            visibleTiles(from: from, width: geo.wUnits).compactMap { k in tiles[k].map { (k, $0) } }
         }
         return FrameCapture(geo: geo, u: u, near: visible(nearTiles, from: u), far: visible(farTiles, from: u * K.parallax))
     }

@@ -6,7 +6,7 @@ import IOSurface
 
 // Everything that composeFrame needs, taken on the main thread at one moment. The surfaces are shared memory:
 // holding them copies nothing.
-typealias TileList = [(k: Int, surface: IOSurface)]
+typealias TileList = [(k: Int, tile: Tile)]
 
 struct FrameCapture {
     let geo: Geo
@@ -15,15 +15,16 @@ struct FrameCapture {
     let far: TileList
 }
 
-// Draws one tile surface into c. The pixels are read while the surface is locked.
-func drawSurface(_ s: IOSurface, in c: CGContext, rect: CGRect) {
+// Draws one tile into c. `rect` is the place of the whole tile. The pixels are read while the surface is locked.
+func drawTile(_ t: Tile, in c: CGContext, rect: CGRect) {
+    let s = t.surface, row = rect.height / Double(t.height)
     s.lock(options: .readOnly, seed: nil)
     defer { s.unlock(options: .readOnly, seed: nil) }
     guard let src = CGContext(data: s.baseAddress, width: s.width, height: s.height, bitsPerComponent: 8,
                               bytesPerRow: s.bytesPerRow, space: sRGB, bitmapInfo: K.bitmapInfo),
           let img = src.makeImage()
     else { return }
-    c.draw(img, in: rect)
+    c.draw(img, in: CGRect(x: rect.minX, y: rect.maxY - row * Double(t.top + s.height), width: rect.width, height: row * Double(s.height)))
 }
 
 // The picture of the screen: paper, far, near, in the full pixel size of the screen. Far tiles have fewer pixels
@@ -46,10 +47,10 @@ func composeFrame(_ f: FrameCapture, paper image: CGImage = paper.image) -> CGIm
     }
     c.interpolationQuality = .high
     for t in f.far {
-        drawSurface(t.surface, in: c, rect: CGRect(x: Double(t.k * geo.pxW) - farShift, y: 0, width: Double(geo.pxW), height: Double(ph)))
+        drawTile(t.tile, in: c, rect: CGRect(x: Double(t.k * geo.pxW) - farShift, y: 0, width: Double(geo.pxW), height: Double(ph)))
     }
     for t in f.near {
-        drawSurface(t.surface, in: c, rect: CGRect(x: Double(t.k * geo.pxW) - shift, y: 0, width: Double(geo.pxW), height: Double(ph)))
+        drawTile(t.tile, in: c, rect: CGRect(x: Double(t.k * geo.pxW) - shift, y: 0, width: Double(geo.pxW), height: Double(ph)))
     }
     return c.makeImage()
 }

@@ -52,7 +52,7 @@ final class Lane {
 final class World {
     let id: Int
     let geo: Geo
-    let deliver: @MainActor (Bool, Int, IOSurface) -> Void  // called on the main thread with a finished tile
+    let deliver: @MainActor (Bool, Int, Tile) -> Void  // called on the main thread with a finished tile
     let near = Lane(near: true), far = Lane(near: false)
     var density: Double
     var active = true     // false while the screen is paused
@@ -63,7 +63,7 @@ final class World {
     var stats = Stats()  // --debug (Debug.swift)
     #endif
 
-    init(id: Int, geo: Geo, density: Double, deliver: @escaping @MainActor (Bool, Int, IOSurface) -> Void) {
+    init(id: Int, geo: Geo, density: Double, deliver: @escaping @MainActor (Bool, Int, Tile) -> Void) {
         self.id = id
         self.geo = geo
         self.density = density
@@ -87,17 +87,13 @@ enum Action {
 // All of this runs on the queue q: JavaScriptCore, parsing, rasterizing. The main thread only gets finished tiles.
 // One step at a time, always for the screen that has the least drawn ahead of its view: no screen starves another.
 final class Engine: @unchecked Sendable {
+    // Mostly on the efficiency cores. (.background: 60 % less energy, but slower, so more CPU time. Both are a few mW.)
     let q = DispatchQueue(label: "shanshui.engine", qos: .utility)
     let seed = String(Int.random(in: 1...999_999_999_999))
     var ss: JSValue?  // ss.context is the JSContext
     var worlds: [Int: World] = [:]
     var busy = false
     var dirty = false  // work was done since the allocator was asked to give memory back
-    let parser = Parser()
-    // The text of a slice is copied from JavaScript into this buffer as UTF-8 and parsed from there. No String and no
-    // Array copies of megabytes. It grows when a slice needs more (it never shrinks).
-    var scratch = UnsafeMutablePointer<CChar>.allocate(capacity: K.scratchSize)
-    var scratchSize = K.scratchSize
     #if !STORE
     var lastServed = -1, lastGenMs = 0  // --debug
     #endif
@@ -120,6 +116,7 @@ final class Engine: @unchecked Sendable {
             else { return self.fail("cannot read index.html or generator.js") }
             var jsError = ""
             ctx.exceptionHandler = { _, e in jsError = e?.toString() ?? "unknown JS error"; NSLog("ShanShui JS: %@", jsError) }
+            addInk(ctx)
             ctx.evaluateScript(gen)
             let ss = ctx.objectForKeyedSubscript("SS")
             // load() returns "ok", or the message of the error that it caught
@@ -131,7 +128,7 @@ final class Engine: @unchecked Sendable {
     }
 
     // A screen joins. It gets its own part of the landscape (JavaScript chooses it).
-    func register(id: Int, geo: Geo, density: Double, deliver: @escaping @MainActor (Bool, Int, IOSurface) -> Void) {
+    func register(id: Int, geo: Geo, density: Double, deliver: @escaping @MainActor (Bool, Int, Tile) -> Void) {
         q.async {
             self.worlds[id] = World(id: id, geo: geo, density: density, deliver: deliver)
             _ = self.ss?.invokeMethod("addWorld", withArguments: [id, density])
@@ -224,34 +221,18 @@ final class Engine: @unchecked Sendable {
         return best
     }
 
-    // Copies a JavaScript string into `scratch` as UTF-8. Returns the number of bytes.
-    func readText(_ v: JSValue?) -> Int {
-        guard let v = v, let ctx = v.context,
-              let s = JSValueToStringCopy(ctx.jsGlobalContextRef, v.jsValueRef, nil) else { return 0 }
-        defer { JSStringRelease(s) }
-        let need = JSStringGetMaximumUTF8CStringSize(s)  // 3 bytes per UTF-16 unit: only the used part of it is touched
-        if need > scratchSize {
-            scratch.deallocate()
-            scratchSize = need
-            scratch = UnsafeMutablePointer<CChar>.allocate(capacity: need)
-        }
-        return max(0, JSStringGetUTF8CString(s, scratch, scratchSize) - 1)  // minus the end mark
-    }
-
     func generate(_ w: World, _ lane: Lane) {
         #if !STORE
         let t = CACurrentMediaTime()
         #endif
-        let n = readText(ss?.invokeMethod(lane.near ? "nearSlice" : "farNext", withArguments: [w.id]))
-        let bytes = UnsafeBufferPointer(start: UnsafeRawPointer(scratch).assumingMemoryBound(to: UInt8.self), count: n)
-        let parsed = parser.parse(bytes)
-        guard let edge = parsed.edge else {
+        guard ss?.invokeMethod(lane.near ? "nearSlice" : "farNext", withArguments: [w.id])?.toBool() == true else {
             w.broken = true
             NSLog("ShanShui: the generator gave no answer for world %ld", w.id)
             return
         }
-        lane.edge = edge
-        for c in parsed.chunks {
+        let slice = readInk()
+        lane.edge = slice.edge
+        for c in slice.chunks {
             let l = c.near ? w.near : w.far
             l.chunks.insert(c, at: l.chunks.firstIndex { $0.y > c.y } ?? l.chunks.count)
         }

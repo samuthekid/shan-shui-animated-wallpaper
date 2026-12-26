@@ -34,8 +34,8 @@ final class LockExport {
             if let f = LockLink.paperFile { try? texels.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: f) }
         }
         for (id, land) in landscapes where land.started {
-            for (k, l) in land.nearTiles { if let s = l.contents as? IOSurface { write(s, LockLink.tileFile("\(id)", near: true, k)) } }
-            for (k, l) in land.farTiles { if let s = l.contents as? IOSurface { write(s, LockLink.tileFile("\(id)", near: false, k)) } }
+            for (k, s) in land.nearTiles { write(s, LockLink.tileFile("\(id)", near: true, k)) }
+            for (k, s) in land.farTiles { write(s, LockLink.tileFile("\(id)", near: false, k)) }
             land.onTile = { [weak self] near, k, s in
                 self?.write(s, LockLink.tileFile("\(id)", near: near, k))
                 self?.q.async { LockLink.post("state") }
@@ -80,12 +80,16 @@ final class LockExport {
         }
     }
 
-    private func write(_ s: IOSurface, _ url: URL?) {
+    private func write(_ t: Tile, _ url: URL?) {
         guard let url else { return }
+        let s = t.surface
         q.async {
             s.lock(options: .readOnly, seed: nil)
             defer { s.unlock(options: .readOnly, seed: nil) }
-            try? Data(bytesNoCopy: s.baseAddress, count: s.bytesPerRow * s.height, deallocator: .none).write(to: url, options: .atomic)
+            // the file has all rows of the tile
+            var d = Data(count: s.bytesPerRow * t.height)
+            d.withUnsafeMutableBytes { $0.baseAddress!.advanced(by: s.bytesPerRow * t.top).copyMemory(from: s.baseAddress, byteCount: s.bytesPerRow * s.height) }
+            try? d.write(to: url, options: .atomic)
         }
     }
 }

@@ -93,7 +93,7 @@ final class LockScene {
         guard shown, let g = geo, let paper = paperImage() else { return Self.still(preview: preview) }
         let u = u()
         func list(_ d: [Int: CALayer], _ from: Double) -> TileList {
-            visibleTiles(from: from, width: g.wUnits).compactMap { k in (d[k]?.contents as? IOSurface).map { (k, $0) } }
+            visibleTiles(from: from, width: g.wUnits).compactMap { k in (d[k]?.contents as? IOSurface).map { (k, Tile(surface: $0, top: 0, height: $0.height)) } }
         }
         return composeFrame(FrameCapture(geo: g, u: u, near: list(near, u), far: list(far, u * K.parallax)), paper: paper)
     }
@@ -116,8 +116,10 @@ final class LockScene {
         step?.invalidate(); load?.invalidate()
         step = nil; load = nil
         guard go else { return }
-        step = commonTimer(1 / 60) { [weak self] _ in MainActor.assumeIsolated { self?.move() } }
+        step = commonTimer(1 / K.fps(state?.speed ?? 0)) { [weak self] _ in MainActor.assumeIsolated { self?.move() } }
         load = commonTimer(2) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
+        // All screens at the same moment: the processor wakes up once for all of them.
+        for t in [step, load] { t?.fireDate = Date(timeIntervalSinceReferenceDate: (Date.timeIntervalSinceReferenceDate / t!.timeInterval).rounded(.up) * t!.timeInterval) }
     }
 
     private func move() {
@@ -143,9 +145,7 @@ final class LockScene {
             for k in r.lowerBound...(r.upperBound + 3) where d[k] == nil {  // three tiles ahead: 25 s at the normal speed
                 guard let f = LockLink.tileFile(id, near: isNear, k), let s = surface(f, isNear ? g.pxW : g.fpxW, isNear ? g.pxH : g.fpxH) else { continue }
                 let l = tileLayer()
-                l.bounds = CGRect(x: 0, y: 0, width: Double(g.pxW) / g.px, height: Double(g.pxH) / g.px)
-                l.position = CGPoint(x: (Double(k) * K.tileW - base) * sp, y: 0)
-                l.contents = s
+                ShanShuiLock.fill(l, with: Tile(surface: s, top: 0, height: s.height), x: (Double(k) * K.tileW - base) * sp, size: CGSize(width: Double(g.pxW) / g.px, height: Double(g.pxH) / g.px))
                 box.addSublayer(l)
                 d[k] = l
             }

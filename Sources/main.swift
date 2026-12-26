@@ -208,7 +208,7 @@ final class Wallpaper: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // The first visit to a Space makes its window (see asRegular). A Space with an app in full screen gets none:
     // trying it would switch the Dock icon on and off at each visit, in the middle of the next swipe.
     @objc func spaceChanged() {
-        landscapes.values.forEach { $0.updateDrive(spaceChanged: true) }
+        landscapes.values.forEach { $0.updateDrive() }
         coverSpaces()
         // The notification can come before the Space is ready (seen with a new desktop that is clicked in Mission Control:
         // the old one was still there 0.24 s later). So look again, until the next change.
