@@ -127,11 +127,22 @@ final class Landscape: NSObject {
         CATransaction.commit()
         tick()   // the paper
         pane.window.setFrame(screenFrame, display: false)
+        pane.window.alphaValue = 0
         pane.window.orderFrontRegardless()
         if !pane.window.isOnActiveSpace {  // this Space takes no such window
             pane.window.close()
             panes.removeLast()
+            return
         }
+        fadeIn(pane.window, 1.5)
+    }
+
+    // The window is on the screen already, with alpha 0.
+    func fadeIn(_ window: NSWindow, _ seconds: Double) {
+        NSAnimationContext.beginGrouping()
+        NSAnimationContext.current.duration = seconds
+        window.animator().alphaValue = 1
+        NSAnimationContext.endGrouping()
     }
 
     func scheduleTimer() {
@@ -321,10 +332,7 @@ final class Landscape: NSObject {
         window.alphaValue = 0
         window.orderFrontRegardless()
         updateDrive()
-        NSAnimationContext.beginGrouping()
-        NSAnimationContext.current.duration = 1
-        window.animator().alphaValue = 1
-        NSAnimationContext.endGrouping()
+        fadeIn(window, 1)
         if paused { setRunning(false) }  // a screen that comes while paused is drawn once, then stops
         if let old = replaced {
             // this landscape fades in above the old one of the same screen. When it is solid, the old one goes.
